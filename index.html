@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.2.0">
+<meta name="game-version" content="0.3.0">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -19,10 +19,10 @@ button{font:inherit;color:inherit;background:#203a32;border:1px solid var(--line
 dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{margin:0;font-variant-numeric:tabular-nums}dt{color:var(--muted)}dt.total,dd.total{padding-top:8px;border-top:1px solid var(--line);color:var(--ink);font-weight:750}.goal{border-left:3px solid var(--orange);padding-left:11px;margin:16px 0}.goal strong{color:var(--orange)}details{margin-top:16px;color:var(--muted)}summary{cursor:pointer;color:var(--ink)}footer{margin-top:12px;color:var(--muted);font-size:12px}
 @media(max-width:720px){main{padding:10px}.layout{grid-template-columns:1fr}.panel{padding:10px}header{align-items:center}.speeds button{padding:7px}.metric{padding:7px 9px}.fixture{font-size:13px}}
 
-.board{grid-template-columns:repeat(14,minmax(0,1fr));gap:0;padding:0;background:#6c9e55;border-radius:8px 8px 0 0}
+.board{grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:0;padding:0;background:#6c9e55;border-radius:8px 8px 0 0}
 .tile,.tile:nth-child(odd){background-color:#77a95b;background-image:radial-gradient(ellipse at 29% 33%,#c2d48166 0 6%,transparent 8%),radial-gradient(ellipse at 73% 71%,#466d3666 0 6%,transparent 8%);box-shadow:inset 0 0 0 .5px #36572c38}
 .tile:nth-child(3n){background-color:#80af61}.tile:nth-child(5n){background-color:#73a355}.tile.room,.tile.preview,.tile.door{background-image:none}.tile.room{background-color:#d8d1b6}.tile.room:nth-child(odd){background-color:#e5ddc1}.tile.tile.preview{background-color:#a9edb7}.tile.tile.door:not(.preview){background-color:#ddaf62}
-.site{position:relative;overflow:hidden;border-radius:8px}.sidewalk{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));background:#b3aaa0;border-block:2px solid #e0d7c6}
+.site{position:relative;overflow:hidden;border-radius:8px}.sidewalk{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));background:#b3aaa0;border-block:2px solid #e0d7c6}
 .paving{position:relative;aspect-ratio:1.55;border-right:1px solid #8e867c}
 .road{height:clamp(28px,6vw,57px);display:grid;align-items:center;background:linear-gradient(180deg,#373d42,#444a50 48%,#373d42);border-bottom:3px solid #8c9395}
 .road::after{content:"";height:2px;background:repeating-linear-gradient(90deg,transparent 0 4%,#e0c17a 4% 8%,transparent 8% 12%)}
@@ -34,6 +34,17 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 .person::after{content:"";position:absolute;bottom:-27%;left:17%;width:66%;height:32%;border-inline:2px solid #252b40}
 .paving .person{top:43%;height:44%}.version{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.version button{font-size:12px}.version output{text-align:right}
 
+
+.map-controls,.equipment-actions,.code-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.map-view{overflow:auto;max-height:68vh;overscroll-behavior:contain;border-radius:8px}
+.map-view[data-zoom="false"]{max-height:none}
+.map-view[data-zoom="true"] .site{min-width:880px}
+.map-view[data-pan="true"] .board{touch-action:auto;cursor:grab}
+.equipment-actions[hidden]{display:none}
+.equipment-actions{margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.equipment-actions strong{margin-right:auto}.equipment-actions button:disabled{opacity:.55}
+.code-form input{flex:1;min-width:7ch;width:100%;font:inherit;color:inherit;background:#101e1b;border:1px solid var(--line);border-radius:8px;padding:8px}
+.code-form{margin-top:10px}#codeStatus{display:block;color:var(--muted)}
 </style>
 </head>
 <body><main>
@@ -47,24 +58,32 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 </div>
 <div class="layout">
 <section class="panel"><h2>Build your laundromat</h2>
-<div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div></div>
+<div class="map-controls"><button type="button" id="zoom" aria-pressed="false">Zoom in</button><button type="button" id="pan" aria-pressed="false" hidden>Pan map</button></div>
+<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div></div></div>
+<div class="equipment-actions" id="equipmentActions" hidden>
+<strong id="equipmentName"></strong><button type="button" id="moveItem">Move</button>
+<button type="button" id="sellItem">Sell</button><button type="button" id="closeItem">Cancel</button>
+<small id="equipmentHint"></small></div>
 <div id="tools" class="tools" aria-label="Build tools"></div>
 <p id="status" class="status" role="status"></p>
 </section>
 <aside class="panel">
 <h2>Operating ledger</h2>
-<dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities and stock</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd></dl>
+<dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities and stock</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd><dt>Equipment resales</dt><dd id="resales"></dd><dt>Code rewards</dt><dd id="rewards"></dd></dl>
 <h2>Customer flow</h2>
 <small>Open 08:00–22:00 · Customers already inside can finish after closing.</small>
 <dl><dt>Waiting to wash</dt><dd id="waitingWash"></dd><dt>Waiting to dry</dt><dd id="waitingDry"></dd><dt>Left the queue</dt><dd id="lost"></dd></dl>
 <div class="goal"><strong>First expansion</strong><p id="goal"></p></div>
-<details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Use Move to rearrange idle equipment. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
+<details><summary>Enter a code</summary>
+<form class="code-form" id="codeForm"><input id="codeInput" aria-label="Game code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter code"><button>Redeem</button></form>
+<output id="codeStatus" aria-live="polite"></output></details>
+<details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Tap equipment to move it or sell it. Use Zoom in and Pan map for a closer look. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
 </aside>
 </div><footer class="version"><span id="saveStatus"></span><output id="updateStatus" aria-live="polite"></output><button type="button" id="updates"><span id="version"></span> · Check for updates</button></footer>
 </main>
 <script>
 'use strict';
-const width = 14, height = 10, size = width * height;
+const width = 22, height = 16, size = width * height;
 const version = document.querySelector('meta[name="game-version"]').content;
 const minutesPerTick = 5;
 const minutesPerDay = 24 * 60;
@@ -76,37 +95,46 @@ const items = {
   dryer: {label:'Dryer', cost:500, icon:'D'},
   bench: {label:'Bench', cost:100, icon:'B'},
   snack: {label:'Snacks', cost:325, icon:'S'},
-  move: {label:'Move', description:'Equipment'}
+  select: {label:'Select', description:'Equipment'}
 };
 const $ = id => document.getElementById(id);
 const money = amount => (amount < 0 ? '−' : '') + '$' + Math.abs(amount).toLocaleString('en-US');
 const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
   customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
-  wash:0, dry:0, snacks:0, expenses:0, build:0, expanded:false
+  wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false
 });
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey));
     if (!Array.isArray(saved?.customers)) return startingState();
     if (saved.floor?.length === size && saved.equipment?.length === size) return saved;
-    if (saved.floor?.length === 80 && saved.equipment?.length === 80) {
+    const oldSize = saved.floor?.length;
+    if ([80,140].includes(oldSize) && saved.equipment?.length === oldSize) {
       const fresh = startingState();
-      // Keep old rooms against the sidewalk and preserve the active machine cycles.
-      const translate = index => index === null ? null : (Math.floor(index / 10) + 2) * width + index % 10 + 2;
+      const oldWidth = oldSize === 80 ? 10 : 14;
+      const left = (width - oldWidth) / 2;
+      const top = height - oldSize / oldWidth;
+      const translate = index => {
+        if (index === null) return null;
+        if (index >= oldSize) return size + left + index - oldSize;
+        return (Math.floor(index / oldWidth) + top) * width + index % oldWidth + left;
+      };
       saved.floor.forEach((value,index) => { fresh.floor[translate(index)] = value; });
       saved.equipment.forEach((value,index) => { fresh.equipment[translate(index)] = value; });
       const customers = saved.customers.map(customer => ({
         ...customer, pos:translate(customer.pos), machine:translate(customer.machine),
-        path:customer.path.map(translate), origin:customer.id % 2 ? 0 : width - 1
+        path:customer.path.map(translate), origin:(customer.origin ?? (customer.id % 2 ? 0 : oldWidth - 1)) + left
       }));
-      return {...saved, floor:fresh.floor, equipment:fresh.equipment, door:translate(saved.door), customers, clock:fresh.clock};
+      return {...fresh, ...saved, floor:fresh.floor, equipment:fresh.equipment,
+        door:translate(saved.door), customers, clock:oldSize === 80 ? fresh.clock : saved.clock};
     }
   } catch {}
   return startingState();
 }
 let state = load();
-let tool = 'floor', moving = null, speed = 1, drag = null;
+let tool = 'floor', moving = null, selected = null, speed = 1, drag = null;
+const toolButtons = new Map();
 const tiles = [];
 const paving = [];
 const shirts = ['#e66c58','#728adf','#a54ea5','#509574','#f29650'];
@@ -205,15 +233,9 @@ function edit(index) {
     status('Entrance placed.');
     return changed();
   }
-  if (tool === 'move' && moving === null) {
-    if (!state.equipment[index]) return status('Select a piece of equipment to move.');
-    if (state.customers.some(customer => customer.machine === index)) return status('Wait for this machine to finish.');
-    moving = index;
-    status('Select an empty floor tile for the equipment.');
-    return render();
-  }
-  if (tool === 'move' && moving === index) {
+  if (moving === index) {
     moving = null;
+    setTool('select');
     status('Move cancelled.');
     return render();
   }
@@ -223,7 +245,7 @@ function edit(index) {
   const type = tool === 'move' ? state.equipment[moving] : tool;
   const cost = tool === 'move' ? 0 : items[type].cost;
   if (state.cash < cost) return status('You need ' + money(cost) + ' for that purchase.');
-  if (tool === 'move' && state.customers.some(customer => customer.machine === moving))
+  if (tool === 'move' && machineInUse(moving))
     return status('This machine is now in use. Wait for the cycle to finish.');
   if (moving !== null) state.equipment[moving] = null;
   state.equipment[index] = type;
@@ -232,9 +254,45 @@ function edit(index) {
     if (moving !== null) state.equipment[moving] = type;
     return status('Leave a clear walking path to the side of every piece of equipment.');
   }
+  if (moving !== null) setTool('select');
   moving = null;
   charge(cost);
   status(items[type].label + ' placed.');
+  changed();
+}
+function machineInUse(index) {
+  return state.customers.some(customer => customer.machine === index);
+}
+function saleBlocked(index) {
+  if (machineInUse(index)) return 'This machine is in use.';
+  if (state.equipment[index] === 'dryer' &&
+      state.equipment.filter(item => item === 'dryer').length === 1 &&
+      state.customers.some(customer => !['gone','departed'].includes(customer.phase) &&
+        !(customer.phase === 'walking' && customer.nextPhase === 'gone'))) {
+    return 'Customers still need the last dryer.';
+  }
+  return '';
+}
+function resale(index) { return Math.floor(items[state.equipment[index]].cost / 2); }
+function setTool(key) {
+  tool = key;
+  toolButtons.forEach((button,id) => button.setAttribute('aria-pressed',String(id === key || (key === 'move' && id === 'select'))));
+}
+function inspect(index) {
+  selected = index;
+  moving = null;
+  setTool('select');
+  render();
+}
+function sellSelected() {
+  if (selected === null || saleBlocked(selected)) return;
+  const price = resale(selected);
+  const label = items[state.equipment[selected]].label;
+  state.equipment[selected] = null;
+  state.cash += price;
+  state.resales += price;
+  selected = null;
+  status(label + ' sold for ' + money(price) + '.');
   changed();
 }
 function validLayout() {
@@ -366,7 +424,7 @@ function render() {
       index !== state.door && !state.floor[index+width],
       index%width === 0 || !state.floor[index-1]
     ] : [];
-    tile.className = 'tile' + (room ? ' room' : '') + (index === state.door ? ' door' : '') + (preview.has(index) || index === moving ? ' preview' : '');
+    tile.className = 'tile' + (room ? ' room' : '') + (index === state.door ? ' door' : '') + (preview.has(index) || index === moving || index === selected ? ' preview' : '');
     tile.toggleAttribute('data-wall', room);
     tile.style.borderWidth = walls.map(wall => wall ? '3px' : '0').join(' ');
     tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot'));
@@ -391,6 +449,17 @@ function render() {
     tile.replaceChildren();
     drawPeople(tile,people);
   });
+  const actionPanel = $('equipmentActions');
+  actionPanel.hidden = selected === null;
+  if (selected !== null) {
+    const item = items[state.equipment[selected]];
+    $('equipmentName').textContent = item.label;
+    $('sellItem').textContent = 'Sell · ' + money(resale(selected));
+    const blocked = saleBlocked(selected);
+    $('sellItem').disabled = Boolean(blocked);
+    $('moveItem').disabled = machineInUse(selected);
+    $('equipmentHint').textContent = blocked;
+  }
   const profit = operatingProfit();
   const values = {
     cash:money(state.cash), profit:money(profit), served:state.served,
@@ -398,6 +467,7 @@ function render() {
     opening:shop().open && time.accepting ? 'Open' : 'Closed',
     wash:money(state.wash),dry:money(state.dry),snacks:money(state.snacks),
     expenses:money(state.expenses),net:money(profit),build:money(state.build),
+    resales:money(state.resales),rewards:money(state.rewards),
     waitingWash:state.customers.filter(customer => customer.phase === 'waitWash').length,
     waitingDry:state.customers.filter(customer => customer.phase === 'waitDry').length,lost:state.lost,
     goal:state.expanded ? 'Complete. Your laundromat has expanded.' : profit < 180
@@ -417,6 +487,12 @@ for (let index=0; index<size; index++) {
   tile.type = 'button';
   tile.dataset.index = index;
   tile.addEventListener('click', event => {
+    if (panning) return;
+    if (state.equipment[index] && moving === null) return inspect(index);
+    if (tool === 'select') {
+      selected = null;
+      return render();
+    }
     if (tool !== 'floor') edit(index);
     else if (!event.detail) buildFloor(index,index);
   });
@@ -428,21 +504,72 @@ for (const [key,item] of Object.entries(items)) {
   button.innerHTML = item.label + '<small>' + (item.description || money(item.cost)) + '</small>';
   button.setAttribute('aria-pressed',String(key === tool));
   button.addEventListener('click', () => {
-    tool = key;
+    setTool(key);
     moving = null;
-    for (const sibling of $('tools').children) sibling.setAttribute('aria-pressed',String(sibling === button));
-    status(key === 'floor' ? 'Drag across the lot to build a room.' : key === 'move' ? 'Select equipment to move.' : 'Select a floor tile for ' + item.label.toLowerCase() + '.');
+    selected = null;
+    status(key === 'floor' ? 'Drag across the lot to build a room.' : key === 'select' ? 'Tap equipment to move or sell it.' : 'Select a floor tile for ' + item.label.toLowerCase() + '.');
     render();
   });
+  toolButtons.set(key,button);
   $('tools').append(button);
 }
 const board = $('board');
+$('site').style.setProperty('--columns',width);
+const mapView = $('mapView');
+let panning = false;
+function togglePan(active) {
+  panning = active;
+  mapView.dataset.pan = String(active);
+  $('pan').setAttribute('aria-pressed',String(active));
+  $('pan').textContent = active ? 'Resume building' : 'Pan map';
+}
+$('zoom').addEventListener('click', () => {
+  const zoomed = mapView.dataset.zoom !== 'true';
+  mapView.dataset.zoom = String(zoomed);
+  $('zoom').setAttribute('aria-pressed',String(zoomed));
+  $('zoom').textContent = zoomed ? 'Show whole map' : 'Zoom in';
+  $('pan').hidden = !zoomed;
+  togglePan(false);
+  if (zoomed) {
+    mapView.scrollLeft = (mapView.scrollWidth - mapView.clientWidth) / 2;
+    mapView.scrollTop = mapView.scrollHeight - mapView.clientHeight;
+  }
+});
+$('pan').addEventListener('click', () => togglePan(!panning));
+$('moveItem').addEventListener('click', () => {
+  if (selected === null || machineInUse(selected)) return;
+  moving = selected;
+  selected = null;
+  setTool('move');
+  status('Tap an empty floor tile to move the equipment.');
+  render();
+});
+$('sellItem').addEventListener('click',sellSelected);
+$('closeItem').addEventListener('click', () => {
+  selected = null;
+  render();
+});
+$('codeForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const field = $('codeInput');
+  const match = /^Haleema(;+)$/.exec(field.value.trim());
+  if (!match) {
+    $('codeStatus').textContent = 'Code not recognized.';
+    return;
+  }
+  const reward = match[1].length * 1000;
+  state.cash += reward;
+  state.rewards += reward;
+  field.value = '';
+  $('codeStatus').textContent = money(reward) + ' added to your cash.';
+  changed();
+});
 function tileAt(x,y) {
   return document.elementFromPoint(x,y)?.closest('[data-index]')?.dataset.index;
 }
 board.addEventListener('pointerdown', event => {
   const index = event.target.closest('[data-index]')?.dataset.index;
-  if (tool !== 'floor' || index === undefined || event.button !== 0 || drag) return;
+  if (panning || tool !== 'floor' || index === undefined || state.equipment[index] || event.button !== 0 || drag) return;
   drag = {start:Number(index),end:Number(index),pointer:event.pointerId};
   board.setPointerCapture(event.pointerId);
   render();
