@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.6.1">
+<meta name="game-version" content="0.6.2">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -124,6 +124,30 @@ html,button,summary{touch-action:manipulation}
 .outdoor-icon.road::before{inset:10% 47%;background:repeating-linear-gradient(#e9cc83 0 32%,transparent 32% 66%);opacity:.8}
 #buildQuote{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:10;pointer-events:none;background:#142620;color:#f7ecd9;border:1px solid #82a697;padding:8px 13px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 8px #0007}
 .tile.sell-preview{box-shadow:inset 0 0 0 2px #e9947e}
+
+.site{--asphalt:#454c50;--curb:#858f91;--lane-paint:#d8b879}
+.road{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));align-items:stretch;background:var(--asphalt);border-bottom-color:var(--curb)}
+.road::after{display:none}
+.street-segment{display:grid;place-items:center}
+.street-segment:nth-child(odd):not(.junction)::after{content:"";width:79%;height:2px;background:var(--lane-paint)}
+.sidewalk{border-block-color:transparent;background:#b3aaa0}
+.paving::before{content:"";position:absolute;inset:-2px 0;border-block:2px solid #e0d7c6;pointer-events:none}
+.sidewalk .driveway{background:#b3aaa0}
+.sidewalk .driveway::after{content:"";position:absolute;inset:-2px 10%;background:var(--asphalt);box-shadow:-1px 0 var(--curb),1px 0 var(--curb)}
+.tile[data-outdoor="road"]:not(.preview){background:none;box-shadow:none}
+.road-surface,.road-curb,.road-mark{position:absolute;inset:0;pointer-events:none}
+.road-curb{background:var(--curb);clip-path:var(--curb-shape)}
+.road-surface{background:var(--asphalt);clip-path:var(--asphalt-shape)}
+.road-mark{background:var(--lane-paint);border-radius:1px}
+.road-mark.n{inset:13% calc(50% - .6px) 57%}
+.road-mark.s{inset:57% calc(50% - .6px) 13%}
+.road-mark.e{inset:calc(50% - .6px) 13% calc(50% - .6px) 57%}
+.road-mark.w{inset:calc(50% - .6px) 57% calc(50% - .6px) 13%}
+.tile[data-outdoor="parking"]:not(.preview){background:var(--asphalt);box-shadow:none}
+.parking-bay{position:absolute;inset:10%;border:1px solid #f3e7c9;border-radius:2px;pointer-events:none;display:grid;place-items:center;color:#f3e7c9;font-size:clamp(7px,1vw,12px);font-weight:750}
+.parking-bay.n{border-top:0;top:0}.parking-bay.e{border-right:0;right:0}
+.parking-bay.s{border-bottom:0;bottom:0}.parking-bay.w{border-left:0;left:0}
+.parking-bay.offline{border-style:dashed;opacity:.65}
 </style>
 </head>
 <body><main>
@@ -145,7 +169,7 @@ html,button,summary{touch-action:manipulation}
 <button type="button" id="fit">Whole map</button>
 <output id="zoomLevel">100%</output>
 </div>
-<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div><div class="cars" id="cars" aria-hidden="true"></div><div class="people" id="people" aria-hidden="true"></div></div></div>
+<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" id="mainStreet" role="img" aria-label="Road"></div><div class="cars" id="cars" aria-hidden="true"></div><div class="people" id="people" aria-hidden="true"></div></div></div>
 <div class="equipment-actions" id="equipmentActions" hidden>
 <strong id="equipmentName"></strong><button type="button" id="moveItem">Move</button>
 <button type="button" id="upgradeItem" hidden>Upgrade</button><button type="button" id="sellItem">Sell</button><button type="button" id="closeItem">Cancel</button>
@@ -449,6 +473,10 @@ function buildRoad(a,b) {
   if (state.cash < cost) return status('You need ' + money(cost) + ' for that road.');
   if (!targets.length) return status('There is already a road here.');
   targets.forEach(index => { state.outdoor[index] = 'road'; });
+  if (targets.some(index => !roadNetwork().roads.has(index))) {
+    targets.forEach(index => { delete state.outdoor[index]; });
+    return status('Start at the main street or extend a road connected to it.');
+  }
   charge(cost);
   status('Built ' + targets.length + ' road tile(s) for ' + money(cost) + '.');
   changed();
@@ -488,8 +516,18 @@ function decorate(index) {
 function editOutdoor(index) {
   if (state.floor[index]) return status('Choose an outdoor grass tile.');
   if (state.outdoor[index] === tool) {
-    if (state.cars.some(car => car.spot === index || car.route?.includes(index))) return status('Wait until the parking space is empty.');
+    if (state.cars.some(car => car.spot === index || car.route?.includes(index))) return status('Wait until vehicles have cleared this area.');
+    const before = tool === 'road' ? roadNetwork() : null;
     delete state.outdoor[index];
+    if (before) {
+      const after = roadNetwork();
+      const cutRoad = [...before.roads.keys()].some(road => road !== index && !after.roads.has(road));
+      const cutParking = [...before.parking.keys()].some(spot => !after.parking.has(spot));
+      if (cutRoad || cutParking) {
+        state.outdoor[index] = 'road';
+        return status('Removing this tile would disconnect a road or parking space from the main street.');
+      }
+    }
     status(items[tool].label + ' removed.');
     return changed();
   }
@@ -497,8 +535,12 @@ function editOutdoor(index) {
   const cost = items[tool].cost;
   if (state.cash < cost) return status('You need ' + money(cost) + '.');
   state.outdoor[index] = tool;
+  if (tool === 'parking' && !parkingRoutes().has(index)) {
+    delete state.outdoor[index];
+    return status('Place parking beside a road connected to the main street.');
+  }
   charge(cost);
-  status(tool === 'parking' && !parkingRoutes().has(index) ? 'Parking placed. Connect it to the main street with a road.' : items[tool].label + ' placed.');
+  status(items[tool].label + ' placed.');
   changed();
 }
 function edit(index) {
@@ -769,7 +811,7 @@ function advanceWashLine(line,machines,reserved,patience) {
   }
 }
 const driveTicks = 8;
-function parkingRoutes() {
+function roadNetwork() {
   const roads = new Map(), queue = [], parking = new Map();
   for (let index=size-width; index<size; index++) {
     if (state.outdoor[index] === 'road') {
@@ -790,8 +832,9 @@ function parkingRoutes() {
       }
     }
   }
-  return parking;
+  return {roads,parking};
 }
+function parkingRoutes() { return roadNetwork().parking; }
 function queueCustomer(id,origin,queueEnd,car = null) {
   const driveway = car?.route;
   const pos = driveway ? car.spot : size+origin;
@@ -1021,7 +1064,11 @@ function drawCars() {
           x = index%width;
           level = height - Math.floor(index/width);
           const previous = driveway[offset-1];
-          if (previous !== undefined && Math.floor(previous/width) === Math.floor(index/width)) heading = 0;
+          if (previous !== undefined && Math.floor(previous/width) === Math.floor(index/width)) heading = index > previous ? 0 : 180;
+          if (car.phase === 'parked') {
+            const side = sideFacing(index,previous);
+            heading = [-90,0,90,180][side] ?? 0;
+          }
         }
       }
       const y = level ? 'calc(-1 * (var(--road-height) / 2 + 100cqw / var(--columns) * ' + (level+.145) + ' + 4px))' : '0px';
@@ -1049,6 +1096,61 @@ function drawCars() {
     }
   }
 }
+const directions = [0,1,2,3];
+const compass = 'nesw';
+const streetTiles = [];
+function sideFacing(index,neighbor) {
+  return directions.find(side => edgeNeighbor(index,side) === neighbor);
+}
+function parkingSide(index,parking) {
+  const active = state.cars.find(car => car.spot === index && car.route);
+  const route = active?.route || parking.get(index);
+  return route ? sideFacing(index,route.at(-2)) : undefined;
+}
+function roadGeometry(index,parking) {
+  const links = directions.map(side => {
+    const next = edgeNeighbor(index,side);
+    if ((side === 2 && index >= size-width) || state.outdoor[next] === 'road') return 'road';
+    if (state.outdoor[next] === 'parking' && parkingSide(next,parking) === (side+2)%4) return 'parking';
+    return '';
+  });
+  return links;
+}
+function roadOutline(links,inset) {
+  const far = 100-inset;
+  const [north,east,south,west] = links;
+  const points = [
+    [inset,north ? 0 : inset],[far,north ? 0 : inset],[far,inset],
+    [east ? 100 : far,inset],[east ? 100 : far,far],[far,far],
+    [far,south ? 100 : far],[inset,south ? 100 : far],[inset,far],
+    [west ? 0 : inset,far],[west ? 0 : inset,inset],[inset,inset]
+  ];
+  return 'polygon(' + points.map(([x,y]) => x+'% '+y+'%').join(',') + ')';
+}
+function renderPavement(tile,outdoor,links,side) {
+  if (outdoor === 'parking') {
+    const bay = document.createElement('span');
+    bay.className = 'parking-bay ' + (side === undefined ? 'offline' : compass[side]);
+    bay.textContent = side === undefined ? '!' : 'P';
+    tile.append(bay);
+    return;
+  }
+  const curb = document.createElement('span');
+  curb.className = 'road-curb';
+  curb.style.setProperty('--curb-shape',roadOutline(links,8));
+  const surface = document.createElement('span');
+  surface.className = 'road-surface';
+  surface.style.setProperty('--asphalt-shape',roadOutline(links,10));
+  tile.append(curb,surface);
+  const roadLinks = links.filter(link => link === 'road').length;
+  if (roadLinks > 2) return;
+  for (const direction of directions) {
+    if (links[direction] !== 'road') continue;
+    const mark = document.createElement('span');
+    mark.className = 'road-mark ' + compass[direction];
+    tile.append(mark);
+  }
+}
 function render() {
   const time = gameTime();
   $('site').dataset.light = time.light;
@@ -1068,10 +1170,13 @@ function render() {
   const running = new Map(state.customers.filter(customer => customer.phase === 'wash' || customer.phase === 'dry')
     .map(customer => [customer.machine,customer]));
   const lit = lightMap(time.light === 'night' ? null : time.light);
+  const {parking} = roadNetwork();
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
     const lamp = state.lamps[index];
     const outdoor = state.outdoor[index];
+    const links = outdoor === 'road' ? roadGeometry(index,parking) : [];
+    const side = outdoor === 'parking' ? parkingSide(index,parking) : undefined;
     const cycle = running.get(index);
     if (cycle) tile.style.setProperty('--cycle-progress',cycleProgress(cycle) + '%');
     const room = state.floor[index];
@@ -1079,7 +1184,7 @@ function render() {
     const lighting = lit.get(index);
     const brightness = highlighted ? 1 : lighting?.strength ?? .23;
     const edgeTypes = room ? [0,1,2,3].map(side => edgeType(index,side)) : [];
-    const visual = [item,lamp,outdoor,room,index === state.door,highlighted,tool === 'sellRoom' && preview.has(index),brightness,lighting?.lamp,machineLevel(index),
+    const visual = [item,lamp,outdoor,side,...links,room,index === state.door,highlighted,tool === 'sellRoom' && preview.has(index),brightness,lighting?.lamp,machineLevel(index),
       ...[0,1,2,3].map(side => Boolean(state.floor[edgeNeighbor(index,side)])),
       state.finishes[index],Boolean(cycle),...edgeTypes].join('/');
     if (tile.dataset.visual === visual) return;
@@ -1099,7 +1204,8 @@ function render() {
     tile.replaceChildren();
     if (isMachine(index)) tile.append(machineIcon(item,Boolean(cycle),machineLevel(index)));
     else if (item) tile.append(decorationIcon(item));
-    if (outdoor) tile.append(decorationIcon(outdoor,true));
+    if (outdoor === 'road' || outdoor === 'parking') renderPavement(tile,outdoor,links,side);
+    else if (outdoor) tile.append(decorationIcon(outdoor,true));
     if (lamp) {
       const light = document.createElement('span');
       light.className = 'ceiling-light';
@@ -1114,7 +1220,11 @@ function render() {
     });
   });
   paving.forEach((tile,column) => {
-    tile.className = 'paving' + (state.outdoor[size-width+column] === 'road' ? ' driveway' : '');
+    const driveway = state.outdoor[size-width+column] === 'road';
+    const pavingClass = driveway ? 'paving driveway' : 'paving';
+    const streetClass = driveway ? 'street-segment junction' : 'street-segment';
+    if (tile.className !== pavingClass) tile.className = pavingClass;
+    if (streetTiles[column].className !== streetClass) streetTiles[column].className = streetClass;
   });
   drawCars();
   drawPeople();
@@ -1159,6 +1269,10 @@ for (let column=0; column<width; column++) {
   tile.className = 'paving';
   $('sidewalk').append(tile);
   paving.push(tile);
+  const segment = document.createElement('div');
+  segment.className = 'street-segment';
+  $('mainStreet').append(segment);
+  streetTiles.push(segment);
 }
 for (let index=0; index<size; index++) {
   const tile = document.createElement('button');
