@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.5.1">
+<meta name="game-version" content="0.5.2">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -14,7 +14,7 @@ button{font:inherit;color:inherit;background:#203a32;border:1px solid var(--line
 .metric{flex:1 1 105px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.metric span,small{display:block;color:var(--muted)}.metric b{font-size:21px;font-variant-numeric:tabular-nums}
 .layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(240px,1fr);gap:14px;margin-top:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}h2{font-size:17px;margin:0 0 10px}.panel p{line-height:1.45;margin:8px 0;color:var(--muted)}
 .board{display:grid;grid-template-columns:repeat(10,1fr);gap:1px;background:#486557;padding:1px;border-radius:6px;overflow:hidden;touch-action:none;user-select:none}.tile{position:relative;display:grid;place-items:center;min-width:0;aspect-ratio:1;border:0;border-radius:0;padding:0;background:#304b3d;box-shadow:none}.tile:nth-child(odd){background:#344f40}.tile.room{background:#d8d1b6}.tile.room:nth-child(odd){background:#e5ddc1}.tile.preview{background:#a9edb7}.tile:focus-visible{z-index:2;outline-offset:-2px}.tile[data-wall]{border-color:#5c796a;border-style:solid}.tile.door{background:#ddaf62}.tile.door::after{content:"";position:absolute;inset:auto 12% 9%;height:4px;background:#604e35}.street{background:#243a32;padding:6px;text-align:center;color:#a6bcb5;font-size:12px;letter-spacing:.15em;margin-top:4px;border-radius:6px}
-.fixture{display:grid;place-items:center;width:75%;height:77%;border-radius:16%;font-size:clamp(10px,2.1vw,21px);line-height:1;font-weight:900;color:#17342c;background:#f8fff8;border:2px solid #6f8d82;box-shadow:0 2px #4e6d60}.fixture.dryer{background:#ffd398}.fixture.snack{background:#e1c4f5}.fixture.bench{height:45%;background:#c9905e}.fixture.busy{background:#a9edb7}.person{position:absolute;background:var(--shirt);width:29%;aspect-ratio:1;border-radius:50%;border:1px solid #fff;box-shadow:0 1px 3px #162820;transform:translateX(var(--offset))}
+.fixture{display:grid;place-items:center;width:75%;height:77%;border-radius:16%;font-size:clamp(10px,2.1vw,21px);line-height:1;font-weight:900;color:#17342c;background:#f8fff8;border:2px solid #6f8d82;box-shadow:0 2px #4e6d60}.fixture.snack{background:#e1c4f5}.fixture.bench{height:45%;background:#c9905e}.person{position:absolute;background:var(--shirt);width:29%;aspect-ratio:1;border-radius:50%;border:1px solid #fff;box-shadow:0 1px 3px #162820;transform:translateX(var(--offset))}
 .tools{margin-top:12px}.tools button{flex:1 1 76px;text-align:left;font-size:13px}.tools small{color:inherit;opacity:.8;margin-top:2px}.status{min-height:42px}
 dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{margin:0;font-variant-numeric:tabular-nums}dt{color:var(--muted)}dt.total,dd.total{padding-top:8px;border-top:1px solid var(--line);color:var(--ink);font-weight:750}.goal{border-left:3px solid var(--orange);padding-left:11px;margin:16px 0}.goal strong{color:var(--orange)}details{margin-top:16px;color:var(--muted)}summary{cursor:pointer;color:var(--ink)}footer{margin-top:12px;color:var(--muted);font-size:12px}
 @media(max-width:720px){main{padding:10px}.layout{grid-template-columns:1fr}.panel{padding:10px}header{align-items:center}.speeds button{padding:7px}.metric{padding:7px 9px}.fixture{font-size:13px}}
@@ -71,6 +71,24 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 
 .walker,.walker .person{transition:none}
 .ceiling-light{position:absolute;top:8%;right:9%;width:19%;aspect-ratio:1;border-radius:50%;z-index:2;background:#fff2b3;box-shadow:0 0 0 1px #846d38,0 0 4px #ffd471;cursor:pointer}
+
+.machine-icon{position:relative;display:inline-block;width:80%;height:83%;box-sizing:border-box;border:1px solid #63808a;border-radius:13%;background:linear-gradient(145deg,#fff,#bcd4dd);box-shadow:0 1px 1px #102b3780;vertical-align:middle}
+.machine-icon.dryer{background:linear-gradient(145deg,#fff5df,#e7b77b);border-color:#9c7248}
+.machine-icon .drum{position:absolute;display:grid;place-items:center;top:29%;left:17%;width:66%;height:54%;border-radius:50%;border:1px solid #5f7c87;background:#294652;overflow:hidden}
+.machine-icon.dryer .drum{border-radius:28%;border-color:#846744;background:#49362b}
+.machine-icon .drum::after{content:"";width:76%;height:76%;border-radius:50%;background:conic-gradient(#93d7ec 0 23%,#32667b 26% 48%,#68a8c0 52% 74%,#afdfec 78% 96%,#93d7ec)}
+.machine-icon.dryer .drum::after{background:conic-gradient(#edaa68 0 23%,#805030 26% 48%,#d08952 52% 74%,#f0c48d 78% 96%,#edaa68)}
+.machine-icon .indicator{position:absolute;top:9%;right:12%;width:15%;aspect-ratio:1;border-radius:50%;background:#687d82}
+.machine-icon::before{content:"";position:absolute;top:11%;left:13%;width:29%;height:9%;border-radius:1px;background:#627b82}
+.machine-icon.running .indicator{background:#65ff9a;box-shadow:0 0 4px #48f684}
+.machine-icon.running .drum::after{animation:drum-turn var(--drum-speed,900ms) linear infinite}
+.site[data-paused="true"] .drum::after{animation-play-state:paused}
+@keyframes drum-turn{to{transform:rotate(360deg)}}
+.machine-icon .cycle-track{position:absolute;bottom:-12%;left:5%;width:90%;height:max(2px,11%);border-radius:4px;background:#294c37;overflow:hidden}
+.machine-icon .cycle-track::after{content:"";display:block;width:var(--cycle-progress,0%);height:100%;border-radius:inherit;background:#a0ffb3;transition:width .18s linear}
+.machine-icon .machine-rank{position:absolute;top:-11%;left:-12%;font-size:clamp(7px,1vw,11px);font-weight:800;line-height:1;background:#183c30;color:#e3ffde;border-radius:3px;padding:1px 2px}
+.tools .machine-icon{width:16px;height:16px;margin-right:5px}
+@media(prefers-reduced-motion:reduce){.machine-icon.running .drum::after{animation:none}.machine-icon .cycle-track::after{transition:none}}
 </style>
 </head>
 <body><main>
@@ -743,15 +761,38 @@ function drawPeople() {
   }
   if (needsAnimation && !motionFrame) motionFrame = requestAnimationFrame(animatePeople);
 }
+function machineIcon(type,running = false,level = 1) {
+  const icon = document.createElement('span');
+  icon.className = 'machine-icon ' + type + (running ? ' running' : '');
+  icon.setAttribute('aria-hidden','true');
+  for (const part of running ? ['drum','indicator','cycle-track'] : ['drum','indicator']) {
+    const element = document.createElement('span');
+    element.className = part;
+    icon.append(element);
+  }
+  if (level > 1) {
+    const badge = document.createElement('span');
+    badge.className = 'machine-rank';
+    badge.textContent = level;
+    icon.append(badge);
+  }
+  return icon;
+}
+function cycleProgress(customer) {
+  return Math.max(0,Math.min(100,Math.round(100*(1-customer.timer/cycleTime(customer.machine)))));
+}
 function render() {
   const time = gameTime();
   $('site').dataset.light = time.light;
   const preview = new Set(drag ? rectangle(drag.start,drag.end) : []);
-  const busy = new Set(state.customers.filter(customer => customer.phase === 'wash' || customer.phase === 'dry').map(customer => customer.machine));
+  const running = new Map(state.customers.filter(customer => customer.phase === 'wash' || customer.phase === 'dry')
+    .map(customer => [customer.machine,customer]));
   const lit = lightMap(time.light === 'night' ? null : time.light);
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
     const lamp = state.lamps[index];
+    const cycle = running.get(index);
+    if (cycle) tile.style.setProperty('--cycle-progress',cycleProgress(cycle) + '%');
     const room = state.floor[index];
     const highlighted = preview.has(index) || index === moving || index === selected;
     const lighting = lit.get(index);
@@ -759,7 +800,7 @@ function render() {
     const edgeTypes = room ? [0,1,2,3].map(side => edgeType(index,side)) : [];
     const visual = [item,lamp,room,index === state.door,highlighted,brightness,lighting?.lamp,machineLevel(index),
       ...[0,1,2,3].map(side => Boolean(state.floor[edgeNeighbor(index,side)])),
-      state.finishes[index],busy.has(index),...edgeTypes].join('/');
+      state.finishes[index],Boolean(cycle),...edgeTypes].join('/');
     if (tile.dataset.visual === visual) return;
     tile.dataset.visual = visual;
     tile.className = 'tile' + (room ? ' room' : '') + (index === state.door ? ' door' : '') + (highlighted ? ' preview' : '');
@@ -772,12 +813,13 @@ function render() {
     const walls = edgeTypes.map((edge,side) => (edge || !state.floor[edgeNeighbor(index,side)]) &&
       !(index === state.door && side === 2));
     tile.style.borderWidth = walls.map(wall => wall ? '3px' : '0').join(' ');
-    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot') + (lamp ? ', ceiling lamp' : ''));
+    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot') + (cycle ? ', in use' : '') + (lamp ? ', ceiling lamp' : ''));
     tile.replaceChildren();
-    if (item) {
+    if (isMachine(index)) tile.append(machineIcon(item,Boolean(cycle),machineLevel(index)));
+    else if (item) {
       const fixture = document.createElement('span');
-      fixture.className = 'fixture ' + item + (busy.has(index) ? ' busy' : '');
-      fixture.textContent = items[item].icon + (isMachine(index) && machineLevel(index) > 1 ? machineLevel(index) : '');
+      fixture.className = 'fixture ' + item;
+      fixture.textContent = items[item].icon;
       tile.append(fixture);
     }
     if (lamp) {
@@ -809,7 +851,10 @@ function render() {
     const blocked = selectedLamp ? '' : saleBlocked(selected);
     $('sellItem').disabled = Boolean(blocked);
     $('moveItem').disabled = !selectedLamp && machineInUse(selected);
-    $('equipmentHint').textContent = blocked;
+    const cycle = machine ? running.get(selected) : null;
+    $('equipmentHint').textContent = cycle
+      ? (cycle.phase === 'wash' ? 'Washing' : 'Drying') + ' · ' + cycleProgress(cycle) + '%'
+      : blocked || (machine ? 'Ready' : '');
   }
   const profit = operatingProfit();
   const values = {
@@ -854,7 +899,10 @@ for (let index=0; index<size; index++) {
 }
 for (const [key,item] of Object.entries(items)) {
   const button = document.createElement('button');
-  button.innerHTML = item.label + '<small>' + (item.description || money(item.cost)) + '</small>';
+  if (key === 'washer' || key === 'dryer') button.append(machineIcon(key));
+  const price = document.createElement('small');
+  price.textContent = item.description || money(item.cost);
+  button.append(document.createTextNode(item.label),price);
   button.setAttribute('aria-pressed',String(key === tool));
   button.addEventListener('click', () => {
     leaveCameraMode();
@@ -1082,7 +1130,9 @@ save();
 let timer;
 function schedule() {
   clearInterval(timer);
+  $('site').dataset.paused = String(!speed);
   if (!speed) return;
+  $('site').style.setProperty('--drum-speed',Math.round(900/speed) + 'ms');
   $('site').style.setProperty('--walk-time',Math.round(570/speed) + 'ms');
   timer = setInterval(() => {
     if (document.hidden) return;
