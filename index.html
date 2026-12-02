@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="game-version" content="0.2.0">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -17,6 +18,22 @@ button{font:inherit;color:inherit;background:#203a32;border:1px solid var(--line
 .tools{margin-top:12px}.tools button{flex:1 1 76px;text-align:left;font-size:13px}.tools small{color:inherit;opacity:.8;margin-top:2px}.status{min-height:42px}
 dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{margin:0;font-variant-numeric:tabular-nums}dt{color:var(--muted)}dt.total,dd.total{padding-top:8px;border-top:1px solid var(--line);color:var(--ink);font-weight:750}.goal{border-left:3px solid var(--orange);padding-left:11px;margin:16px 0}.goal strong{color:var(--orange)}details{margin-top:16px;color:var(--muted)}summary{cursor:pointer;color:var(--ink)}footer{margin-top:12px;color:var(--muted);font-size:12px}
 @media(max-width:720px){main{padding:10px}.layout{grid-template-columns:1fr}.panel{padding:10px}header{align-items:center}.speeds button{padding:7px}.metric{padding:7px 9px}.fixture{font-size:13px}}
+
+.board{grid-template-columns:repeat(14,minmax(0,1fr));gap:0;padding:0;background:#6c9e55;border-radius:8px 8px 0 0}
+.tile,.tile:nth-child(odd){background-color:#77a95b;background-image:radial-gradient(ellipse at 29% 33%,#c2d48166 0 6%,transparent 8%),radial-gradient(ellipse at 73% 71%,#466d3666 0 6%,transparent 8%);box-shadow:inset 0 0 0 .5px #36572c38}
+.tile:nth-child(3n){background-color:#80af61}.tile:nth-child(5n){background-color:#73a355}.tile.room,.tile.preview,.tile.door{background-image:none}.tile.room{background-color:#d8d1b6}.tile.room:nth-child(odd){background-color:#e5ddc1}.tile.tile.preview{background-color:#a9edb7}.tile.tile.door:not(.preview){background-color:#ddaf62}
+.site{position:relative;overflow:hidden;border-radius:8px}.sidewalk{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));background:#b3aaa0;border-block:2px solid #e0d7c6}
+.paving{position:relative;aspect-ratio:1.55;border-right:1px solid #8e867c}
+.road{height:clamp(28px,6vw,57px);display:grid;align-items:center;background:linear-gradient(180deg,#373d42,#444a50 48%,#373d42);border-bottom:3px solid #8c9395}
+.road::after{content:"";height:2px;background:repeating-linear-gradient(90deg,transparent 0 4%,#e0c17a 4% 8%,transparent 8% 12%)}
+.site[data-light="night"]::after,.site[data-light="dusk"]::after{content:"";position:absolute;inset:0;pointer-events:none;background:#131f55;mix-blend-mode:multiply;opacity:.62}
+.site[data-light="dusk"]::after{background:#a64a59;opacity:.27}
+.site[data-light="night"] .tile.door{box-shadow:inset 0 0 12px #fff3a0}
+.person{width:26%;height:34%;z-index:1;top:44%;left:37%;background:var(--shirt);border-radius:40% 40% 25% 25%;border:0;box-shadow:0 2px 2px #20231c99}
+.person::before{content:"";position:absolute;top:-57%;left:20%;width:60%;aspect-ratio:1;border-radius:50%;background:#ffcfaa;border-top:2px solid #533d36}
+.person::after{content:"";position:absolute;bottom:-27%;left:17%;width:66%;height:32%;border-inline:2px solid #252b40}
+.paving .person{top:43%;height:44%}.version{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.version button{font-size:12px}.version output{text-align:right}
+
 </style>
 </head>
 <body><main>
@@ -25,11 +42,12 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <div class="metric"><span>Cash</span><b id="cash"></b></div>
 <div class="metric"><span>Operating profit</span><b id="profit"></b></div>
 <div class="metric"><span>Customers served</span><b id="served"></b></div>
+<div class="metric"><span>Game time</span><b id="gameTime"></b></div>
 <div class="metric"><span>Opening status</span><b id="opening"></b></div>
 </div>
 <div class="layout">
 <section class="panel"><h2>Build your laundromat</h2>
-<div id="board" class="board" aria-label="Building lot"></div><div class="street">STREET · ENTRANCE ON THIS SIDE</div>
+<div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div></div>
 <div id="tools" class="tools" aria-label="Build tools"></div>
 <p id="status" class="status" role="status"></p>
 </section>
@@ -37,15 +55,19 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <h2>Operating ledger</h2>
 <dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities and stock</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd></dl>
 <h2>Customer flow</h2>
+<small>Open 08:00–22:00 · Customers already inside can finish after closing.</small>
 <dl><dt>Waiting to wash</dt><dd id="waitingWash"></dd><dt>Waiting to dry</dt><dd id="waitingDry"></dd><dt>Left the queue</dt><dd id="lost"></dd></dl>
 <div class="goal"><strong>First expansion</strong><p id="goal"></p></div>
 <details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Use Move to rearrange idle equipment. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
 </aside>
-</div><footer id="saveStatus">v0.1.0</footer>
+</div><footer class="version"><span id="saveStatus"></span><output id="updateStatus" aria-live="polite"></output><button type="button" id="updates"><span id="version"></span> · Check for updates</button></footer>
 </main>
 <script>
 'use strict';
-const width = 10, height = 8, size = width * height;
+const width = 14, height = 10, size = width * height;
+const version = document.querySelector('meta[name="game-version"]').content;
+const minutesPerTick = 5;
+const minutesPerDay = 24 * 60;
 const saveKey = 'the-mat-v1';
 const items = {
   floor: {label:'Room', cost:45, description:'$45 / tile'},
@@ -60,27 +82,41 @@ const $ = id => document.getElementById(id);
 const money = amount => (amount < 0 ? '−' : '') + '$' + Math.abs(amount).toLocaleString('en-US');
 const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
-  customers:[], clock:0, arrival:0, serial:0, served:0, lost:0,
+  customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
   wash:0, dry:0, snacks:0, expenses:0, build:0, expanded:false
 });
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey));
-    if (saved?.floor?.length === size && saved?.equipment?.length === size && Array.isArray(saved.customers)) return saved;
+    if (!Array.isArray(saved?.customers)) return startingState();
+    if (saved.floor?.length === size && saved.equipment?.length === size) return saved;
+    if (saved.floor?.length === 80 && saved.equipment?.length === 80) {
+      const fresh = startingState();
+      // Keep old rooms against the sidewalk and preserve the active machine cycles.
+      const translate = index => index === null ? null : (Math.floor(index / 10) + 2) * width + index % 10 + 2;
+      saved.floor.forEach((value,index) => { fresh.floor[translate(index)] = value; });
+      saved.equipment.forEach((value,index) => { fresh.equipment[translate(index)] = value; });
+      const customers = saved.customers.map(customer => ({
+        ...customer, pos:translate(customer.pos), machine:translate(customer.machine),
+        path:customer.path.map(translate), origin:customer.id % 2 ? 0 : width - 1
+      }));
+      return {...saved, floor:fresh.floor, equipment:fresh.equipment, door:translate(saved.door), customers, clock:fresh.clock};
+    }
   } catch {}
   return startingState();
 }
 let state = load();
 let tool = 'floor', moving = null, speed = 1, drag = null;
 const tiles = [];
+const paving = [];
 const shirts = ['#e66c58','#728adf','#a54ea5','#509574','#f29650'];
 function status(message) { $('status').textContent = message; }
 function save() {
   try {
     localStorage.setItem(saveKey, JSON.stringify(state));
-    $('saveStatus').textContent = 'v0.1.0 · Saved on this device';
+    $('saveStatus').textContent = 'Saved on this device';
   } catch {
-    $('saveStatus').textContent = 'v0.1.0 · Local saving unavailable';
+    $('saveStatus').textContent = 'Local saving unavailable';
   }
 }
 function neighbors(index) {
@@ -205,7 +241,7 @@ function validLayout() {
   if (state.door === null) return true;
   const map = paths(state.door);
   const equipmentAccessible = state.equipment.every((item,index) => !item || neighbors(index).some(next => map.has(next)));
-  return equipmentAccessible && state.customers.every(customer => map.has(customer.pos));
+  return equipmentAccessible && state.customers.every(customer => customer.pos >= size || map.has(customer.pos));
 }
 function changed() { render(); save(); }
 function earn(category, revenue, expense) {
@@ -230,22 +266,53 @@ function assign(customer, machines, reserved, parents, phase) {
   }
   return false;
 }
+function gameTime() {
+  const total = state.clock * minutesPerTick;
+  const minute = total % minutesPerDay;
+  const hour = Math.floor(minute / 60);
+  const label = String(hour).padStart(2,'0') + ':' + String(minute % 60).padStart(2,'0');
+  return {
+    label:'Day ' + (Math.floor(total / minutesPerDay) + 1) + ' · ' + label,
+    accepting:hour >= 8 && hour < 22,
+    light:hour < 6 || hour >= 21 ? 'night' : hour < 8 || hour >= 19 ? 'dusk' : 'day'
+  };
+}
+function sidewalkRoute(from,to) {
+  const steps = [];
+  while (from !== to) {
+    from += Math.sign(to - from);
+    steps.push(size + from);
+  }
+  return steps;
+}
+function depart(customer) {
+  const column = state.door % width;
+  moveCustomer(customer,paths(customer.pos),state.door,'gone');
+  customer.path.push(size + column,...sidewalkRoute(column,customer.origin));
+}
 function tick() {
   const current = shop();
   state.clock++;
-  if (current.open && ++state.arrival >= 9) {
+  if (current.open && gameTime().accepting && ++state.arrival >= 9) {
     state.arrival = 0;
-    state.customers.push({id:++state.serial,pos:state.door,phase:'waitWash',path:[],machine:null,wait:0});
+    const id = ++state.serial;
+    const origin = id % 2 ? 0 : width - 1;
+    const path = [...sidewalkRoute(origin,state.door % width),state.door];
+    state.customers.push({id,origin,pos:size + origin,phase:'walking',nextPhase:'waitWash',path,machine:null,wait:0});
+  
   }
   const reserved = new Set(state.customers.map(customer => customer.machine).filter(index => index !== null));
   const patience = readyEquipment('bench',current.map).length ? 35 : 22;
   const hasSnacks = readyEquipment('snack',current.map).length > 0;
   for (const customer of state.customers) {
-    if (customer.phase === 'walking') {
+    if (customer.phase === 'departed') {
+      customer.phase = 'gone';
+    } else if (customer.phase === 'walking') {
       if (customer.path.length) customer.pos = customer.path.shift();
       if (!customer.path.length) {
         customer.phase = customer.nextPhase;
         customer.timer = customer.phase === 'wash' ? 14 : 11;
+        if (customer.phase === 'gone' && customer.pos >= size) customer.phase = 'departed';
       }
     } else if (customer.phase === 'waitWash' || customer.phase === 'waitDry') {
       const washing = customer.phase === 'waitWash';
@@ -253,7 +320,7 @@ function tick() {
       customer.wait++;
       if (washing && customer.wait >= patience) {
         state.lost++;
-        moveCustomer(customer,paths(customer.pos),state.door,'gone');
+        depart(customer);
       }
     } else if ((customer.phase === 'wash' || customer.phase === 'dry') && --customer.timer <= 0) {
       const washing = customer.phase === 'wash';
@@ -269,15 +336,26 @@ function tick() {
       if (washing) {
         customer.phase = 'waitDry';
         customer.wait = 0;
-      } else moveCustomer(customer,paths(customer.pos),state.door,'gone');
+      } else depart(customer);
     }
   }
   state.customers = state.customers.filter(customer => customer.phase !== 'gone');
 }
+function drawPeople(parent,people) {
+  people.slice(0,3).forEach((customer, position) => {
+    const person = document.createElement('span');
+    person.className = 'person';
+    person.style.setProperty('--shirt',shirts[customer.id%shirts.length]);
+    person.style.transform = 'translateX(' + (position-1)*35 + '%)';
+    parent.append(person);
+  });
+}
 function render() {
+  const time = gameTime();
+  $('site').dataset.light = time.light;
   const preview = new Set(drag ? rectangle(drag.start,drag.end) : []);
   const busy = new Set(state.customers.filter(customer => customer.phase === 'wash' || customer.phase === 'dry').map(customer => customer.machine));
-  const occupants = Array.from({length:size}, () => []);
+  const occupants = Array.from({length:size+width}, () => []);
   state.customers.forEach(customer => occupants[customer.pos].push(customer));
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
@@ -303,18 +381,21 @@ function render() {
       fixture.textContent = items[item].icon;
       tile.append(fixture);
     }
-    people.slice(0,3).forEach((customer, position) => {
-      const person = document.createElement('span');
-      person.className = 'person';
-      person.style.setProperty('--shirt',shirts[customer.id%shirts.length]);
-      person.style.setProperty('--offset',(position-1)*35+'%');
-      tile.append(person);
-    });
+    drawPeople(tile,people);
+  });
+  paving.forEach((tile,column) => {
+    const people = occupants[size+column];
+    const visual = people.map(customer => customer.id).join('/');
+    if (tile.dataset.visual === visual) return;
+    tile.dataset.visual = visual;
+    tile.replaceChildren();
+    drawPeople(tile,people);
   });
   const profit = operatingProfit();
   const values = {
     cash:money(state.cash), profit:money(profit), served:state.served,
-    opening:shop().open ? 'Open' : 'Closed',
+    gameTime:time.label,
+    opening:shop().open && time.accepting ? 'Open' : 'Closed',
     wash:money(state.wash),dry:money(state.dry),snacks:money(state.snacks),
     expenses:money(state.expenses),net:money(profit),build:money(state.build),
     waitingWash:state.customers.filter(customer => customer.phase === 'waitWash').length,
@@ -324,6 +405,12 @@ function render() {
       : 'Add at least four floor tiles in one build to complete your first expansion.'
   };
   Object.entries(values).forEach(([id,value]) => { if ($(id).textContent !== String(value)) $(id).textContent = value; });
+}
+for (let column=0; column<width; column++) {
+  const tile = document.createElement('div');
+  tile.className = 'paving';
+  $('sidewalk').append(tile);
+  paving.push(tile);
 }
 for (let index=0; index<size; index++) {
   const tile = document.createElement('button');
@@ -386,9 +473,46 @@ for (const button of document.querySelectorAll('[data-speed]')) button.addEventL
   document.querySelectorAll('[data-speed]').forEach(control => control.setAttribute('aria-pressed',String(control === button)));
 });
 status(state.floor.some(Boolean) ? 'Select a build tool to develop your laundromat.' : 'Drag a room along the street. Try a room 4 tiles wide and 3 deep.');
+$('version').textContent = 'v' + version;
+const updateButton = $('updates');
+function compareVersions(left,right) {
+  const a = left.split('.').map(Number), b = right.split('.').map(Number);
+  for (let i=0; i<3; i++) if (a[i] !== b[i]) return a[i]-b[i];
+  return 0;
+}
+updateButton.addEventListener('click', async () => {
+  const output = $('updateStatus');
+  if (!['http:','https:'].includes(location.protocol)) {
+    output.textContent = 'Open the hosted game to check for updates.';
+    return;
+  }
+  updateButton.disabled = true;
+  output.textContent = 'Checking…';
+  try {
+    const url = new URL(location.href);
+    url.hash = '';
+    url.searchParams.set('_versionCheck',String(Date.now()));
+    const response = await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const page = new DOMParser().parseFromString(await response.text(),'text/html');
+    const latest = page.querySelector('meta[name="game-version"]')?.content;
+    if (!latest || !/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('Invalid version');
+    if (compareVersions(latest,version) > 0) {
+      const link = document.createElement('a');
+      link.href = url.href;
+      link.textContent = 'Open v' + latest;
+      output.replaceChildren(link);
+    } else output.textContent = 'You have the latest version.';
+  } catch {
+    output.textContent = 'Update check unavailable. Try again later.';
+  } finally {
+    updateButton.disabled = false;
+  }
+});
 render();
+save();
 setInterval(() => {
-  if (!speed || document.hidden || (!state.customers.length && !shop().open)) return;
+  if (!speed || document.hidden) return;
   for (let step=0; step<speed; step++) tick();
   render();
   save();
