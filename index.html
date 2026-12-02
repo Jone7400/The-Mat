@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.6.2">
+<meta name="game-version" content="0.7.0">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -148,6 +148,13 @@ html,button,summary{touch-action:manipulation}
 .parking-bay.n{border-top:0;top:0}.parking-bay.e{border-right:0;right:0}
 .parking-bay.s{border-bottom:0;bottom:0}.parking-bay.w{border-left:0;left:0}
 .parking-bay.offline{border-style:dashed;opacity:.65}
+
+.furnishing-icon.catalog-icon,.outdoor-icon.catalog-icon{display:inline-grid;place-items:center;line-height:1;font-size:clamp(9px,2.1cqw,20px)}
+.tools .catalog-icon{font-size:15px}
+.review-panel{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.review-summary{display:flex;align-items:center;gap:10px;margin-bottom:8px}.review-summary strong,.review-stars{color:var(--orange)}
+.review-list{list-style:none;padding:0;margin:8px 0}.review-list li{padding:8px 0;border-bottom:1px solid var(--line)}
+.review-list li p{margin:4px 0;font-size:13px}.review-factors{font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body><main>
@@ -177,14 +184,23 @@ html,button,summary{touch-action:manipulation}
 <details class="build-menu" open><summary>Build</summary>
 <h3>Structure &amp; finishes</h3><div id="tools" class="tools"></div>
 <label id="edgeControl" hidden>Wall side <select id="edge"><option value="0">Top</option><option value="1">Right</option><option value="2">Bottom</option><option value="3">Left</option></select></label>
-<h3>Machines &amp; furnishings</h3><div id="furnishings" class="tools"></div>
+<h3>Machines &amp; service</h3><div id="furnishings" class="tools"></div>
+<h3>Seating &amp; comforts</h3><div id="comfort" class="tools"></div>
+<h3>Decor &amp; upkeep</h3><div id="decor" class="tools"></div>
 <h3>Outdoor</h3><div id="outdoor" class="tools"></div>
 </details>
 <p id="status" class="status" role="status"></p>
 </section>
 <aside class="panel">
 <h2>Operating ledger</h2>
-<dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities and stock</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd><dt>Equipment resales</dt><dd id="resales"></dd><dt>Code rewards</dt><dd id="rewards"></dd></dl>
+<dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities, stock and cleaning</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd><dt>Equipment resales</dt><dd id="resales"></dd><dt>Code rewards</dt><dd id="rewards"></dd></dl>
+<section class="review-panel" aria-labelledby="reviewHeading">
+<h2 id="reviewHeading">Customer reviews</h2>
+<div class="review-summary"><strong id="reviewAverage"></strong><small id="reviewCount"></small></div>
+<div class="review-summary"><span id="cleanliness"></span><button type="button" id="cleanShop">Clean shop · $12</button></div>
+<p id="cleanStatus" role="status"></p>
+<details open><summary>Recent reviews</summary><ul id="reviewList" class="review-list"></ul><small id="reviewEmpty">Reviews appear after customers leave.</small></details>
+</section>
 <h2>Customer flow</h2>
 <small>Open 08:00–22:00 · The wash queue can extend onto the sidewalk.</small>
 <dl><dt>Waiting to wash</dt><dd id="waitingWash"></dd><dt>Waiting to dry</dt><dd id="waitingDry"></dd><dt>Left the queue</dt><dd id="lost"></dd></dl>
@@ -220,7 +236,7 @@ const items = {
   wood: {label:'Wood finish', cost:26},
   washer: {label:'Washer', cost:650, icon:'W'},
   dryer: {label:'Dryer', cost:500, icon:'D'},
-  bench: {label:'Bench', cost:100, icon:'B'},
+  bench: {label:'Bench', cost:100, icon:'B', group:'comfort'},
   snack: {label:'Snacks', cost:325, icon:'S'},
   lamp: {label:'Lamp', cost:80, icon:'✦'},
   table: {label:'Folding table', cost:140, icon:'T'},
@@ -228,6 +244,18 @@ const items = {
   parking: {label:'Parking', cost:420, outdoor:true},
   shrub: {label:'Shrub', cost:45, outdoor:true},
   flowers: {label:'Flowers', cost:30, outdoor:true},
+  chair: {label:'Chair', cost:45, icon:'🪑', group:'comfort'},
+  sofa: {label:'Sofa', cost:220, icon:'🛋️', group:'comfort'},
+  magazine: {label:'Magazine rack', cost:65, icon:'📚', group:'comfort'},
+  water: {label:'Water cooler', cost:145, icon:'🚰', group:'comfort'},
+  coffee: {label:'Coffee station', cost:185, icon:'☕', group:'comfort'},
+  plant: {label:'Potted plant', cost:60, icon:'🪴', group:'decor'},
+  display: {label:'Display shelf', cost:95, icon:'🗄️', group:'decor'},
+  clock: {label:'Standing clock', cost:105, icon:'🕰️', group:'decor'},
+  bin: {label:'Waste bin', cost:65, icon:'🗑️', group:'decor'},
+  supplies: {label:'Cleaning cart', cost:150, icon:'🧹', group:'decor'},
+  tree: {label:'Small tree', cost:120, outdoor:true, icon:'🌳'},
+  planter: {label:'Planter box', cost:85, outdoor:true, icon:'🌷'},
   select: {label:'Select', description:'Equipment'}
 };
 const $ = id => document.getElementById(id);
@@ -236,7 +264,8 @@ const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
   edges:{}, finishes:{}, levels:{}, lamps:{}, outdoor:{}, cars:[], driveTurn:0,
   customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
-  wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false
+  wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false,
+  dirt:0, reviews:[], reviewCount:0, reviewStars:0
 });
 function migrateLamps(saved) {
   saved.equipment.forEach((item,index) => {
@@ -736,7 +765,72 @@ function sidewalkRoute(from,to) {
   }
   return steps;
 }
-function depart(customer) {
+const laundryPrices = {wash:24,dry:18};
+const reviewLabels = {clean:'Cleanliness', availability:'Machine availability', light:'Lighting',
+  value:'Value', queue:'Queue', parking:'Parking', comfort:'Comfort'};
+const reviewComments = {
+  clean:['The floor could use a clean.','The shop felt clean.'],
+  availability:['Getting a machine took too long.','Machines were easy to get.'],
+  light:['It was too dark inside.','The shop was well lit.'],
+  value:['The visit felt expensive for what I got.','Good value for the visit.'],
+  queue:['The queue moved too slowly.','The queue moved quickly.'],
+  parking:['I could not get a parking spot.','Parking was easy to use.'],
+  comfort:['The waiting area could be more comfortable.','The waiting area made the visit pleasant.']
+};
+function clampRating(value) { return Math.max(1,Math.min(5,value)); }
+function shopAmenities(map) {
+  const reachable = new Set(state.equipment.filter((item,index) => item &&
+    neighbors(index).some(next => map.has(next) && canCross(index,next))));
+  return {
+    seating: ['bench','chair','sofa'].some(item=>reachable.has(item)),
+    comfort: [...reachable].filter(item => items[item].group === 'comfort' || ['plant','display','clock'].includes(item)).length,
+    bins: reachable.has('bin'),
+    cleaning: reachable.has('supplies')
+  };
+}
+function visitStats(customer) {
+  return customer.visit ??= {waitWash:0,waitDry:0,lit:0,inside:0,paid:0};
+}
+function observeCustomer(customer,lighting) {
+  if (customer.nextPhase === 'gone' || customer.phase === 'departed') return;
+  const visit = visitStats(customer);
+  if (customer.phase === 'waitWash' || customer.phase === 'joinWashLine') visit.waitWash++;
+  if (customer.phase === 'waitDry') visit.waitDry++;
+  if (state.floor[customer.pos]) {
+    visit.inside++;
+    visit.lit += lighting.get(customer.pos)?.strength ?? .23;
+  }
+}
+function writeReview(customer,reason) {
+  if (customer.reviewed) return;
+  customer.reviewed = true;
+  const visit = visitStats(customer);
+  const completed = reason === 'completed';
+  const waited = visit.waitWash+visit.waitDry;
+  const amenities = shopAmenities(paths(state.door));
+  const ratings = {
+    clean:clampRating(Math.round(5-state.dirt*.044)),
+    availability:clampRating((completed ? 5 : 3)-Math.floor(waited/23)),
+    light:visit.inside ? clampRating(Math.round(visit.lit/visit.inside*5)) : null,
+    value:visit.paid ? clampRating(Math.round(4.5-((visit.paid)-(32+customer.id%7*4))/7)-(completed ? 0 : 1)) : null,
+    queue:clampRating(5-Math.floor(waited/15)-(reason === 'queue' ? 1 : 0)),
+    parking:customer.driver ? 5 : customer.wantedParking ? 2 : null,
+    comfort:visit.inside ? clampRating(2+Number(amenities.seating)+Math.floor(amenities.comfort/2)) : null
+  };
+  const evaluated = Object.entries(ratings).filter(([,rating])=>rating !== null);
+  const stars = clampRating(Math.round(evaluated.reduce((sum,[,rating])=>sum+rating,0)/evaluated.length) -
+    (reason === 'queue' ? 1 : 0));
+  const critical = [...evaluated].sort((a,b)=>a[1]-b[1])[0];
+  const positive = [...evaluated].sort((a,b)=>b[1]-a[1])[0];
+  const comment = reason === 'closing' ? 'The shop closed before I finished.' :
+    critical[1] < 4 ? reviewComments[critical[0]][0] : reviewComments[positive[0]][1];
+  state.reviews.unshift({stars,ratings,comment,reason,day:Math.floor(state.clock*minutesPerTick/minutesPerDay)+1});
+  if (state.reviews.length > 12) state.reviews.pop();
+  state.reviewStars += stars;
+  state.reviewCount++;
+}
+function depart(customer,reason = 'queue') {
+  writeReview(customer,reason);
   customer.machine = null;
   const parked = state.cars.find(car => car.id === customer.id)?.route;
   const exitRoute = parked ? [...parked] : [];
@@ -835,10 +929,10 @@ function roadNetwork() {
   return {roads,parking};
 }
 function parkingRoutes() { return roadNetwork().parking; }
-function queueCustomer(id,origin,queueEnd,car = null) {
+function queueCustomer(id,origin,queueEnd,car = null,wantedParking = false) {
   const driveway = car?.route;
   const pos = driveway ? car.spot : size+origin;
-  state.customers.push({id,origin,pos,phase:car ? 'joinWashLine' : 'waitWash',
+  state.customers.push({id,origin,pos,driver:Boolean(car),wantedParking,phase:car ? 'joinWashLine' : 'waitWash',
     path:car ? [...(driveway ? driveway.slice(0,-1).reverse().concat(size+origin) : []),
       ...sidewalkRoute(origin,queueEnd)] : [],machine:null,wait:0});
 }
@@ -869,7 +963,7 @@ function tick() {
   const accepting = gameTime().accepting;
   if (!accepting) {
     for (const customer of state.customers) {
-      if (customer.phase !== 'departed' && customer.nextPhase !== 'gone') depart(customer);
+      if (customer.phase !== 'departed' && customer.nextPhase !== 'gone') depart(customer,'closing');
     }
   }
   const line = washLine(current);
@@ -884,11 +978,17 @@ function tick() {
       const [spot,driveway] = freeParking;
       state.cars.push({id:++state.serial,spot,route:driveway,phase:'arriving',step:0});
     } else if (!state.customers.some(customer => customer.pos === size+queueEnd && customer.phase === 'waitWash')) {
-      queueCustomer(++state.serial,queueEnd,queueEnd);
-    } else state.lost++;
+      queueCustomer(++state.serial,queueEnd,queueEnd,null,state.driveTurn%3 === 0);
+    } else {
+      state.lost++;
+      writeReview({id:++state.serial,visit:{waitWash:46,waitDry:0,lit:0,inside:0,paid:0},wantedParking:state.driveTurn%3 === 0},'queue');
+    }
   }
   const reserved = new Set(state.customers.map(customer => customer.machine).filter(index => index !== null));
-  const patience = readyEquipment('bench',current.map).length ? 75 : 50;
+  const amenities = shopAmenities(current.map);
+  const patience = amenities.seating ? 75 : 50;
+  const lighting = lightMap(gameTime().light === 'night' ? null : gameTime().light);
+  for (const customer of state.customers) observeCustomer(customer,lighting);
   const hasSnacks = readyEquipment('snack',current.map).length > 0;
   if (accepting) advanceWashLine(line,current.washers,reserved,patience);
   for (const customer of state.customers) {
@@ -915,10 +1015,13 @@ function tick() {
     } else if ((customer.phase === 'wash' || customer.phase === 'dry') && --customer.timer <= 0) {
       const washing = customer.phase === 'wash';
       if (washing) {
-        earn('wash',24,6);
+        earn('wash',laundryPrices.wash,6);
+        visitStats(customer).paid += laundryPrices.wash;
+        state.dirt = Math.min(100,state.dirt + (amenities.bins ? 2 : 5));
         if (hasSnacks && customer.id % 3 === 0) earn('snacks',7,3);
       } else {
-        earn('dry',18,5);
+        earn('dry',laundryPrices.dry,5);
+        visitStats(customer).paid += laundryPrices.dry;
         state.served++;
       }
       reserved.delete(customer.machine);
@@ -926,10 +1029,11 @@ function tick() {
       if (washing) {
         customer.phase = 'waitDry';
         customer.wait = 0;
-      } else depart(customer);
+      } else depart(customer,'completed');
     }
   }
   state.customers = state.customers.filter(customer => customer.phase !== 'gone');
+  if (amenities.cleaning && state.clock%8 === 0) state.dirt = Math.max(0,state.dirt-2);
 }
 const sprites = new Map();
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1027,6 +1131,10 @@ function cycleProgress(customer) {
 function decorationIcon(type,outside = false) {
   const icon = document.createElement('span');
   icon.className = (outside ? 'outdoor-icon ' : 'furnishing-icon ') + type;
+  if (items[type].icon && !['snack','bench','table'].includes(type)) {
+    icon.className += ' catalog-icon';
+    icon.textContent = items[type].icon;
+  }
   icon.setAttribute('aria-hidden','true');
   return icon;
 }
@@ -1151,7 +1259,33 @@ function renderPavement(tile,outdoor,links,side) {
     tile.append(mark);
   }
 }
+let renderedReviews = null;
+function renderReviews() {
+  $('reviewAverage').textContent = state.reviewCount ? '★ ' + (state.reviewStars/state.reviewCount).toFixed(1) + ' / 5' : 'No rating yet';
+  $('reviewCount').textContent = state.reviewCount + (state.reviewCount === 1 ? ' review' : ' reviews');
+  $('cleanliness').textContent = 'Cleanliness ' + Math.round(100-state.dirt) + '%';
+  $('cleanShop').disabled = state.dirt === 0 || state.cash < 12;
+  const signature = state.reviews[0] || state.reviews;
+  if (signature === renderedReviews) return;
+  renderedReviews = signature;
+  $('reviewEmpty').hidden = Boolean(state.reviews.length);
+  $('reviewList').replaceChildren(...state.reviews.map(review => {
+    const row = document.createElement('li');
+    const header = document.createElement('strong');
+    header.className = 'review-stars';
+    header.textContent = '★'.repeat(review.stars) + '☆'.repeat(5-review.stars) + ' · Day ' + review.day;
+    const comment = document.createElement('p');
+    comment.textContent = review.comment;
+    const factors = document.createElement('div');
+    factors.className = 'review-factors';
+    factors.textContent = Object.entries(review.ratings).filter(([,rating])=>rating !== null)
+      .map(([key,rating])=>reviewLabels[key] + ' ' + rating + '/5').join(' · ');
+    row.append(header,comment,factors);
+    return row;
+  }));
+}
 function render() {
+  renderReviews();
   const time = gameTime();
   $('site').dataset.light = time.light;
   const cancelling = drag?.moved && drag.start === drag.end;
@@ -1296,7 +1430,7 @@ for (let index=0; index<size; index++) {
 for (const [key,item] of Object.entries(items)) {
   const button = document.createElement('button');
   if (key === 'washer' || key === 'dryer') button.append(machineIcon(key));
-  else if (item.outdoor || ['snack','table','bench'].includes(key)) button.append(decorationIcon(key,item.outdoor));
+  else if (item.outdoor || item.group || ['snack','table'].includes(key)) button.append(decorationIcon(key,item.outdoor));
   const price = document.createElement('small');
   price.textContent = item.description || money(item.cost);
   button.append(document.createTextNode(item.label),price);
@@ -1310,7 +1444,7 @@ for (const [key,item] of Object.entries(items)) {
     render();
   });
   toolButtons.set(key,button);
-  $(item.outdoor ? 'outdoor' : item.icon ? 'furnishings' : 'tools').append(button);
+  $(item.outdoor ? 'outdoor' : item.group || (item.icon ? 'furnishings' : 'tools')).append(button);
 }
 const board = $('board');
 $('site').style.setProperty('--columns',width);
@@ -1543,6 +1677,14 @@ function schedule() {
     save();
   },650/speed);
 }
+$('cleanShop').addEventListener('click', () => {
+  if (!state.dirt || state.cash < 12) return;
+  state.cash -= 12;
+  state.expenses += 12;
+  state.dirt = 0;
+  $('cleanStatus').textContent = 'The shop has been cleaned.';
+  changed();
+});
 $('restart').addEventListener('click', () => { $('restartActions').hidden = false; });
 $('restartCancel').addEventListener('click', () => { $('restartActions').hidden = true; });
 $('restartConfirm').addEventListener('click', () => {
@@ -1561,6 +1703,7 @@ $('restartConfirm').addEventListener('click', () => {
   schedule();
   $('codeInput').value = '';
   $('codeStatus').textContent = '';
+  $('cleanStatus').textContent = '';
   $('restartActions').hidden = true;
   $('restart').closest('details').open = false;
   status('New game started. Drag a room along the street.');
