@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.5.2">
+<meta name="game-version" content="0.6.0">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -89,6 +89,35 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 .machine-icon .machine-rank{position:absolute;top:-11%;left:-12%;font-size:clamp(7px,1vw,11px);font-weight:800;line-height:1;background:#183c30;color:#e3ffde;border-radius:3px;padding:1px 2px}
 .tools .machine-icon{width:16px;height:16px;margin-right:5px}
 @media(prefers-reduced-motion:reduce){.machine-icon.running .drum::after{animation:none}.machine-icon .cycle-track::after{transition:none}}
+
+.furnishing-icon,.outdoor-icon{position:relative;display:inline-block;width:78%;height:78%;vertical-align:middle}
+.furnishing-icon::before,.furnishing-icon::after,.outdoor-icon::before,.outdoor-icon::after{content:"";position:absolute}
+.furnishing-icon.snack{width:63%;border-radius:11%;border:1px solid #663a74;background:linear-gradient(90deg,#ac72ba 72%,#744581 72%);box-shadow:0 1px 2px #29173380}
+.furnishing-icon.snack::before{inset:10% 35% 31% 11%;border:1px solid #482950;background:repeating-linear-gradient(0deg,#553d67 0 2%,transparent 2% 31%,#553d67 31% 33%),repeating-linear-gradient(90deg,#efbd72 0 20%,#ef8e98 20% 40%,#92c4b0 40% 60%);border-radius:12%}
+.furnishing-icon.snack::after{left:16%;bottom:11%;width:48%;height:12%;border-radius:2px;background:#47294f}
+.furnishing-icon.bench::before{inset:15% 0 31%;border-radius:13%;border:1px solid #775030;background:repeating-linear-gradient(#cd9a65 0 28%,#98633b 28% 32%)}
+.furnishing-icon.bench::after{inset:61% 9% 12%;border-inline:2px solid #49433c}
+.furnishing-icon.table::before{inset:8% 0 29%;background:linear-gradient(125deg,#d9e3da,#8ca99a);border:1px solid #5b7769;border-radius:12%}
+.furnishing-icon.table::after{inset:68% 15% 10%;border-inline:2px solid #566e64;transform:skewX(-11deg)}
+.tools :is(.furnishing-icon,.outdoor-icon){width:16px;height:16px;margin-right:5px}
+.machine-icon[data-level="2"]{background:linear-gradient(145deg,#e1f9f4,#438e8c);border-color:#38665f}
+.machine-icon.dryer[data-level="2"]{background:linear-gradient(145deg,#edc9a2,#b66f4c);border-color:#814734}
+.machine-icon[data-level="3"]{background:linear-gradient(145deg,#7197ad,#21394c);border-color:#243346;box-shadow:inset 0 0 0 1px #e1b568,0 1px 2px #132533}
+.machine-icon.dryer[data-level="3"]{background:linear-gradient(145deg,#9b6b56,#3a2627);border-color:#673e32}
+.machine-icon[data-level="3"]::before{background:#ffcf79}
+.tile[data-outdoor="parking"]:not(.preview){background:#4b5051;box-shadow:inset 1px 1px #eee6cf,inset -1px 0 #eee6cf}
+.sidewalk .driveway{background:linear-gradient(90deg,#b3aaa0 0 7%,#727676 7% 93%,#b3aaa0 93%)}
+.outdoor-icon.parking::before{inset:0;content:"P";display:grid;place-items:center;color:#fff4d8;font-size:clamp(7px,1vw,12px);font-weight:800}
+.outdoor-icon.shrub::before,.outdoor-icon.flowers::before{inset:11% 6%;border-radius:47%;background:radial-gradient(circle at 30% 30%,#89c269 0 19%,transparent 22%),radial-gradient(circle at 68% 27%,#659c4e 0 20%,transparent 23%),#346c3b;box-shadow:1px 2px #355839}
+.outdoor-icon.flowers::after{inset:9% 5% 13%;background:radial-gradient(circle at 27% 28%,#ffd1da 0 13%,transparent 16%),radial-gradient(circle at 73% 37%,#ffb4bc 0 14%,transparent 17%),radial-gradient(circle at 50% 70%,#ffe793 0 15%,transparent 18%)}
+.site{--road-height:clamp(28px,6vw,57px)}.road{height:var(--road-height)}
+.cars{position:absolute;inset:0;pointer-events:none;z-index:2}
+.car-marker{position:absolute;top:calc(100% - var(--road-height)/2 - 100cqw / var(--columns) * .24);left:0;width:calc(100% / var(--columns));aspect-ratio:2.08;transition:transform var(--car-step,590ms) linear}
+.car-body{position:absolute;inset:3%;border-radius:24%;background:var(--paint);border:1px solid #282d32;box-shadow:0 1px 2px #1a2a3c;transform:rotate(var(--heading,0deg));transition:transform var(--car-step,590ms) ease}
+.car-body::before{content:"";position:absolute;inset:13% 24% 13% 22%;border-radius:20%;background:linear-gradient(90deg,#496c82 0 21%,#203d56 23% 68%,#9fb5bd 70% 100%)}
+.car-body::after{content:"";position:absolute;right:2%;top:16%;height:66%;width:8%;border-block:1px solid #fff3ae}
+@media(prefers-reduced-motion:reduce){.car-marker,.car-body{transition:none}}
+.restart-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.restart-actions[hidden]{display:none}
 </style>
 </head>
 <body><main>
@@ -109,7 +138,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <button type="button" id="fit">Whole map</button>
 <output id="zoomLevel">100%</output>
 </div>
-<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div><div class="people" id="people" aria-hidden="true"></div></div></div>
+<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div><div class="cars" id="cars" aria-hidden="true"></div><div class="people" id="people" aria-hidden="true"></div></div></div>
 <div class="equipment-actions" id="equipmentActions" hidden>
 <strong id="equipmentName"></strong><button type="button" id="moveItem">Move</button>
 <button type="button" id="upgradeItem" hidden>Upgrade</button><button type="button" id="sellItem">Sell</button><button type="button" id="closeItem">Cancel</button>
@@ -118,6 +147,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <h3>Structure &amp; finishes</h3><div id="tools" class="tools"></div>
 <label id="edgeControl" hidden>Wall side <select id="edge"><option value="0">Top</option><option value="1">Right</option><option value="2">Bottom</option><option value="3">Left</option></select></label>
 <h3>Machines &amp; furnishings</h3><div id="furnishings" class="tools"></div>
+<h3>Outdoor</h3><div id="outdoor" class="tools"></div>
 </details>
 <p id="status" class="status" role="status"></p>
 </section>
@@ -131,7 +161,14 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <details><summary>Enter a code</summary>
 <form class="code-form" id="codeForm"><input id="codeInput" aria-label="Game code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter code"><button>Redeem</button></form>
 <output id="codeStatus" aria-live="polite"></output></details>
-<details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Tap equipment to move it or sell it. Drag in Pan mode, pinch with two fingers or use the zoom buttons. Add windows for daylight and lamps for nighttime lighting. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
+<details><summary>New game</summary>
+<p>Start over with a new lot and erase the progress saved in this browser.</p>
+<button type="button" id="restart">Start over</button>
+<div class="restart-actions" id="restartActions" hidden>
+<button type="button" id="restartConfirm">Erase save and restart</button>
+<button type="button" id="restartCancel">Cancel</button>
+</div></details>
+<details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Tap equipment to move it or sell it. Drag in Pan mode, pinch with two fingers or use the zoom buttons. Add windows for daylight and lamps for nighttime lighting. Build parking on the grass next to the sidewalk. Tap an outdoor item with its build tool selected to remove it. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
 </aside>
 </div><footer class="version"><span id="saveStatus"></span><output id="updateStatus" aria-live="polite"></output><button type="button" id="updates"><span id="version"></span> · Check for updates</button></footer>
 </main>
@@ -143,7 +180,7 @@ const minutesPerTick = 5;
 const minutesPerDay = 24 * 60;
 const saveKey = 'the-mat-v1';
 const items = {
-  floor: {label:'Room', cost:45, description:'$45 / tile'},
+  floor: {label:'Room', cost:180, description:'$180 / tile'},
   door: {label:'Entrance', cost:100},
   wall: {label:'Wall', cost:35, description:'$35 / edge'},
   window: {label:'Window', cost:90},
@@ -155,13 +192,16 @@ const items = {
   snack: {label:'Snacks', cost:325, icon:'S'},
   lamp: {label:'Lamp', cost:80, icon:'✦'},
   table: {label:'Folding table', cost:140, icon:'T'},
+  parking: {label:'Parking', cost:420, outdoor:true},
+  shrub: {label:'Shrub', cost:45, outdoor:true},
+  flowers: {label:'Flowers', cost:30, outdoor:true},
   select: {label:'Select', description:'Equipment'}
 };
 const $ = id => document.getElementById(id);
 const money = amount => (amount < 0 ? '−' : '') + '$' + Math.abs(amount).toLocaleString('en-US');
 const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
-  edges:{}, finishes:{}, levels:{}, lamps:{},
+  edges:{}, finishes:{}, levels:{}, lamps:{}, outdoor:{}, cars:[], driveTurn:0,
   customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
   wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false
 });
@@ -234,16 +274,17 @@ function edgeKey(index,side) {
 function edgeType(index,side) {
   return state.edges[edgeKey(index,side)];
 }
-function canCross(from,to) {
+function wallBetween(from,to) {
   const side = [0,1,2,3].find(side => edgeNeighbor(from,side) === to);
-  return side !== undefined && !edgeType(from,side);
+  return side === undefined ? 'wall' : edgeType(from,side);
 }
+function canCross(from,to) { return !wallBetween(from,to); }
 function lightMap(daylight) {
   const values = new Map(), queue = [];
   state.floor.forEach((room,index) => {
     if (!room) return;
     if (state.lamps[index]) queue.push({index,distance:0,lamp:true});
-    if (daylight && [0,1,2,3].some(side => edgeType(index,side) === 'window')) {
+    if (daylight && [0,1,2,3].some(side => edgeType(index,side) === 'window' && !state.floor[edgeNeighbor(index,side)])) {
       queue.push({index,distance:0,lamp:false});
     }
   });
@@ -258,7 +299,7 @@ function lightMap(daylight) {
     if (!previous || previous.strength < strength) values.set(index,{strength,lamp});
     if (lamp && distance >= 5) continue;
     for (const next of neighbors(index)) {
-      if (state.floor[next] && !seen.has(next) && canCross(index,next)) {
+      if (state.floor[next] && !seen.has(next) && wallBetween(index,next) !== 'wall') {
         queue.push({index:next,distance:distance+1,lamp});
       }
     }
@@ -314,6 +355,7 @@ function rectangle(a,b) {
 function buildFloor(a,b) {
   const added = rectangle(a,b).filter(index => !state.floor[index]);
   if (!added.length) return status('That area already has flooring.');
+  if (added.some(index => state.outdoor[index])) return status('Remove parking or plants before building here.');
   const existing = state.floor.some(Boolean);
   if (!existing && !added.some(index => index >= size-width))
     return status('Build your first room against the street at the bottom.');
@@ -359,11 +401,12 @@ function decorate(index) {
   const side = Number($('edge').value);
   const next = edgeNeighbor(index,side);
   if (index === state.door && side === 2) return status('Leave the entrance clear.');
-  if (tool === 'window' && state.floor[next]) return status('Place windows on an exterior wall.');
+  if (tool === 'window' && state.floor[next] && !edgeType(index,side)) return status('Build an interior wall on this edge first.');
   const key = edgeKey(index,side);
   const previous = state.edges[key];
   if (previous === tool) {
-    delete state.edges[key];
+    if (tool === 'window' && state.floor[next]) state.edges[key] = 'wall';
+    else delete state.edges[key];
     status('Removed ' + items[tool].label.toLowerCase() + '.');
     return changed();
   }
@@ -378,7 +421,25 @@ function decorate(index) {
   status(items[tool].label + ' installed.');
   changed();
 }
+function editOutdoor(index) {
+  if (state.floor[index]) return status('Choose an outdoor grass tile.');
+  if (tool === 'parking' && index < size-width) return status('Build parking along the sidewalk.');
+  if (state.outdoor[index] === tool) {
+    if (state.cars.some(car => car.spot === index)) return status('Wait until the parking space is empty.');
+    delete state.outdoor[index];
+    status(items[tool].label + ' removed.');
+    return changed();
+  }
+  if (state.outdoor[index]) return status('Remove the current outdoor item first.');
+  const cost = items[tool].cost;
+  if (state.cash < cost) return status('You need ' + money(cost) + '.');
+  state.outdoor[index] = tool;
+  charge(cost);
+  status(items[tool].label + ' placed.');
+  changed();
+}
 function edit(index) {
+  if (items[tool]?.outdoor) return editOutdoor(index);
   if (!state.floor[index]) return status('Build a room here first.');
   if (['wall','window','tile','wood'].includes(tool)) return decorate(index);
   if (tool === 'lamp' || tool === 'moveLamp') return editLamp(index);
@@ -635,6 +696,33 @@ function advanceWashLine(line,machines,reserved,patience) {
     }
   }
 }
+const driveTicks = 8;
+function queueCustomer(id,origin,queueEnd,driver = false) {
+  const pos = size+origin;
+  const walking = driver || state.customers.some(customer => customer.pos === pos && customer.phase === 'waitWash');
+  state.customers.push({id,origin,pos,phase:walking ? 'joinWashLine' : 'waitWash',
+    path:walking ? sidewalkRoute(origin,queueEnd) : [],machine:null,wait:0});
+}
+function updateTraffic(accepting,queueEnd) {
+  const customers = new Set(state.customers.map(customer => customer.id));
+  for (const car of state.cars) {
+    if (car.phase === 'parked') {
+      if (!customers.has(car.id)) {
+        car.phase = 'leaving';
+        car.step = 0;
+      }
+    } else if (++car.step >= driveTicks && car.phase === 'arriving') {
+      if (accepting) {
+        car.phase = 'parked';
+        queueCustomer(car.id,car.spot%width,queueEnd,true);
+      } else {
+        car.phase = 'leaving';
+        car.step = 0;
+      }
+    }
+  }
+  state.cars = state.cars.filter(car => car.phase !== 'leaving' || car.step <= driveTicks);
+}
 function tick() {
   const current = shop();
   state.clock++;
@@ -645,12 +733,17 @@ function tick() {
     }
   }
   const line = washLine(current);
+  const queueEnd = line.at(-1)-size;
+  updateTraffic(current.open && accepting,queueEnd);
   if (current.open && accepting && ++state.arrival >= 9) {
     state.arrival = 0;
-    const origin = line.at(-1)-size;
-    const pos = size+origin;
-    if (!state.customers.some(customer => customer.pos === pos && customer.phase === 'waitWash')) {
-      state.customers.push({id:++state.serial,origin,pos,phase:'waitWash',path:[],machine:null,wait:0});
+    state.driveTurn++;
+    const freeParking = Object.keys(state.outdoor).map(Number)
+      .find(index => state.outdoor[index] === 'parking' && !state.cars.some(car => car.spot === index));
+    if (state.driveTurn%3 === 0 && freeParking !== undefined) {
+      state.cars.push({id:++state.serial,spot:freeParking,phase:'arriving',step:0});
+    } else if (!state.customers.some(customer => customer.pos === size+queueEnd && customer.phase === 'waitWash')) {
+      queueCustomer(++state.serial,queueEnd,queueEnd);
     } else state.lost++;
   }
   const reserved = new Set(state.customers.map(customer => customer.machine).filter(index => index !== null));
@@ -667,6 +760,14 @@ function tick() {
         customer.phase = customer.nextPhase;
         if (customer.phase === 'wash' || customer.phase === 'dry') customer.timer = cycleTime(customer.machine);
         if (customer.phase === 'gone' && customer.pos >= size) customer.phase = 'departed';
+      }
+    } else if (customer.phase === 'joinWashLine') {
+      if (customer.path.length) customer.pos = customer.path.shift();
+      else if (!state.customers.some(other => other.pos === customer.pos && other.phase === 'waitWash')) {
+        customer.phase = 'waitWash';
+      } else if (++customer.wait >= patience) {
+        state.lost++;
+        depart(customer);
       }
     } else if (customer.phase === 'waitDry') {
       assign(customer,current.dryers,reserved,paths(customer.pos),'dry');
@@ -764,6 +865,7 @@ function drawPeople() {
 function machineIcon(type,running = false,level = 1) {
   const icon = document.createElement('span');
   icon.className = 'machine-icon ' + type + (running ? ' running' : '');
+  icon.dataset.level = level;
   icon.setAttribute('aria-hidden','true');
   for (const part of running ? ['drum','indicator','cycle-track'] : ['drum','indicator']) {
     const element = document.createElement('span');
@@ -781,6 +883,47 @@ function machineIcon(type,running = false,level = 1) {
 function cycleProgress(customer) {
   return Math.max(0,Math.min(100,Math.round(100*(1-customer.timer/cycleTime(customer.machine)))));
 }
+function decorationIcon(type,outside = false) {
+  const icon = document.createElement('span');
+  icon.className = (outside ? 'outdoor-icon ' : 'furnishing-icon ') + type;
+  icon.setAttribute('aria-hidden','true');
+  return icon;
+}
+const carSprites = new Map();
+function drawCars() {
+  const active = new Set();
+  for (const car of state.cars) {
+    active.add(car.id);
+    let sprite = carSprites.get(car.id);
+    const fresh = !sprite;
+    if (fresh) {
+      sprite = document.createElement('span');
+      sprite.className = 'car-marker';
+      const body = document.createElement('span');
+      body.className = 'car-body';
+      body.style.setProperty('--paint',shirts[car.id%shirts.length]);
+      sprite.append(body);
+      carSprites.set(car.id,sprite);
+    }
+    const column = car.spot%width;
+    const inbound = car.phase === 'arriving';
+    const turning = car.phase === 'parked' ? 1 :
+      inbound ? Math.max(0,(car.step-6)/2) : Math.max(0,1-car.step/2);
+    const x = car.phase === 'parked' ? column : inbound
+      ? -1+(column+1)*Math.min(car.step/6,1)
+      : column+(width-column)*Math.max(0,(car.step-2)/6);
+    sprite.style.transform = 'translate(' + 100*x + '%, calc(-1 * ' + turning +
+      ' * (var(--road-height) / 2 + 100cqw / var(--columns) * 1.145 + 4px)))';
+    sprite.style.setProperty('--heading',(-90*turning) + 'deg');
+    if (fresh) $('cars').append(sprite);
+  }
+  for (const [id,sprite] of carSprites) {
+    if (!active.has(id)) {
+      sprite.remove();
+      carSprites.delete(id);
+    }
+  }
+}
 function render() {
   const time = gameTime();
   $('site').dataset.light = time.light;
@@ -791,6 +934,7 @@ function render() {
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
     const lamp = state.lamps[index];
+    const outdoor = state.outdoor[index];
     const cycle = running.get(index);
     if (cycle) tile.style.setProperty('--cycle-progress',cycleProgress(cycle) + '%');
     const room = state.floor[index];
@@ -798,7 +942,7 @@ function render() {
     const lighting = lit.get(index);
     const brightness = highlighted ? 1 : lighting?.strength ?? .23;
     const edgeTypes = room ? [0,1,2,3].map(side => edgeType(index,side)) : [];
-    const visual = [item,lamp,room,index === state.door,highlighted,brightness,lighting?.lamp,machineLevel(index),
+    const visual = [item,lamp,outdoor,room,index === state.door,highlighted,brightness,lighting?.lamp,machineLevel(index),
       ...[0,1,2,3].map(side => Boolean(state.floor[edgeNeighbor(index,side)])),
       state.finishes[index],Boolean(cycle),...edgeTypes].join('/');
     if (tile.dataset.visual === visual) return;
@@ -810,18 +954,15 @@ function render() {
     tile.style.setProperty('--brightness',brightness);
     tile.style.setProperty('--glow',lighting?.lamp ? (brightness*.22).toFixed(2) : '0');
     tile.dataset.finish = state.finishes[index] || '';
+    tile.dataset.outdoor = outdoor || '';
     const walls = edgeTypes.map((edge,side) => (edge || !state.floor[edgeNeighbor(index,side)]) &&
       !(index === state.door && side === 2));
     tile.style.borderWidth = walls.map(wall => wall ? '3px' : '0').join(' ');
-    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot') + (cycle ? ', in use' : '') + (lamp ? ', ceiling lamp' : ''));
+    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : outdoor ? items[outdoor].label : 'empty lot') + (cycle ? ', in use' : '') + (lamp ? ', ceiling lamp' : ''));
     tile.replaceChildren();
     if (isMachine(index)) tile.append(machineIcon(item,Boolean(cycle),machineLevel(index)));
-    else if (item) {
-      const fixture = document.createElement('span');
-      fixture.className = 'fixture ' + item;
-      fixture.textContent = items[item].icon;
-      tile.append(fixture);
-    }
+    else if (item) tile.append(decorationIcon(item));
+    if (outdoor) tile.append(decorationIcon(outdoor,true));
     if (lamp) {
       const light = document.createElement('span');
       light.className = 'ceiling-light';
@@ -835,6 +976,10 @@ function render() {
       tile.append(glass);
     });
   });
+  paving.forEach((tile,column) => {
+    tile.className = 'paving' + (state.outdoor[size-width+column] === 'parking' ? ' driveway' : '');
+  });
+  drawCars();
   drawPeople();
   const actionPanel = $('equipmentActions');
   actionPanel.hidden = selected === null;
@@ -900,6 +1045,7 @@ for (let index=0; index<size; index++) {
 for (const [key,item] of Object.entries(items)) {
   const button = document.createElement('button');
   if (key === 'washer' || key === 'dryer') button.append(machineIcon(key));
+  else if (item.outdoor || ['snack','table','bench'].includes(key)) button.append(decorationIcon(key,item.outdoor));
   const price = document.createElement('small');
   price.textContent = item.description || money(item.cost);
   button.append(document.createTextNode(item.label),price);
@@ -913,7 +1059,7 @@ for (const [key,item] of Object.entries(items)) {
     render();
   });
   toolButtons.set(key,button);
-  $(item.icon ? 'furnishings' : 'tools').append(button);
+  $(item.outdoor ? 'outdoor' : item.icon ? 'furnishings' : 'tools').append(button);
 }
 const board = $('board');
 $('site').style.setProperty('--columns',width);
@@ -1133,6 +1279,7 @@ function schedule() {
   $('site').dataset.paused = String(!speed);
   if (!speed) return;
   $('site').style.setProperty('--drum-speed',Math.round(900/speed) + 'ms');
+  $('site').style.setProperty('--car-step',Math.round(620/speed) + 'ms');
   $('site').style.setProperty('--walk-time',Math.round(570/speed) + 'ms');
   timer = setInterval(() => {
     if (document.hidden) return;
@@ -1141,6 +1288,29 @@ function schedule() {
     save();
   },650/speed);
 }
+$('restart').addEventListener('click', () => { $('restartActions').hidden = false; });
+$('restartCancel').addEventListener('click', () => { $('restartActions').hidden = true; });
+$('restartConfirm').addEventListener('click', () => {
+  leaveCameraMode();
+  setZoom(1);
+  selected = moving = null;
+  selectedLamp = false;
+  setTool('floor');
+  for (const sprite of sprites.values()) sprite.element.remove();
+  for (const sprite of carSprites.values()) sprite.remove();
+  sprites.clear();
+  carSprites.clear();
+  state = startingState();
+  speed = 1;
+  document.querySelectorAll('[data-speed]').forEach(control => control.setAttribute('aria-pressed',String(Number(control.dataset.speed) === speed)));
+  schedule();
+  $('codeInput').value = '';
+  $('codeStatus').textContent = '';
+  $('restartActions').hidden = true;
+  $('restart').closest('details').open = false;
+  status('New game started. Drag a room along the street.');
+  changed();
+});
 setZoom(1);
 schedule();
 </script>
