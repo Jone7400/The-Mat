@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.4.0">
+<meta name="game-version" content="0.5.0">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -61,6 +61,13 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 .build-menu{margin-top:12px}.build-menu h3{margin:0 0 5px;font-size:13px;color:var(--muted)}
 .build-menu .tools{margin:5px 0 12px}.map-controls select,.build-menu select{font:inherit;color:inherit;background:#203a32;border:1px solid var(--line);border-radius:8px;padding:7px}
 @media(prefers-reduced-motion:reduce){.walker{transition:none}}
+
+.site[data-light]::after{display:none}
+.site[data-light="night"] :is(.tile:not(.room),.sidewalk,.road){filter:brightness(.46) saturate(.63)}
+.site[data-light="dusk"] :is(.tile:not(.room),.sidewalk,.road){filter:brightness(.76) saturate(.85)}
+.tile.room[data-lit]{filter:brightness(var(--brightness,1));transition:filter .45s ease}
+.tile.room[data-lamp="true"]::before{content:"";position:absolute;inset:0;pointer-events:none;background:#ffca66;opacity:var(--glow,0);transition:opacity .45s ease}
+.walker .person{transition:transform .28s ease}
 </style>
 </head>
 <body><main>
@@ -84,7 +91,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div><div class="people" id="people" aria-hidden="true"></div></div></div>
 <div class="equipment-actions" id="equipmentActions" hidden>
 <strong id="equipmentName"></strong><button type="button" id="moveItem">Move</button>
-<button type="button" id="sellItem">Sell</button><button type="button" id="closeItem">Cancel</button>
+<button type="button" id="upgradeItem" hidden>Upgrade</button><button type="button" id="sellItem">Sell</button><button type="button" id="closeItem">Cancel</button>
 <small id="equipmentHint"></small></div>
 <details class="build-menu" open><summary>Build</summary>
 <h3>Structure &amp; finishes</h3><div id="tools" class="tools"></div>
@@ -97,7 +104,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 <h2>Operating ledger</h2>
 <dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities and stock</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd><dt>Equipment resales</dt><dd id="resales"></dd><dt>Code rewards</dt><dd id="rewards"></dd></dl>
 <h2>Customer flow</h2>
-<small>Open 08:00–22:00 · Customers leave at closing time.</small>
+<small>Open 08:00–22:00 · The wash queue can extend onto the sidewalk.</small>
 <dl><dt>Waiting to wash</dt><dd id="waitingWash"></dd><dt>Waiting to dry</dt><dd id="waitingDry"></dd><dt>Left the queue</dt><dd id="lost"></dd></dl>
 <div class="goal"><strong>First expansion</strong><p id="goal"></p></div>
 <details><summary>Enter a code</summary>
@@ -133,7 +140,7 @@ const $ = id => document.getElementById(id);
 const money = amount => (amount < 0 ? '−' : '') + '$' + Math.abs(amount).toLocaleString('en-US');
 const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
-  edges:{}, finishes:{},
+  edges:{}, finishes:{}, levels:{},
   customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
   wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false
 });
@@ -201,24 +208,31 @@ function canCross(from,to) {
   return side !== undefined && !edgeType(from,side);
 }
 function lightMap(daylight) {
-  const lit = new Set(), queue = [];
+  const values = new Map(), queue = [];
   state.floor.forEach((room,index) => {
     if (!room) return;
-    if (state.equipment[index] === 'lamp' ||
-        (daylight && [0,1,2,3].some(side => edgeType(index,side) === 'window'))) {
-      lit.add(index);
-      queue.push(index);
+    if (state.equipment[index] === 'lamp') queue.push({index,distance:0,lamp:true});
+    if (daylight && [0,1,2,3].some(side => edgeType(index,side) === 'window')) {
+      queue.push({index,distance:0,lamp:false});
     }
   });
+  const lampSeen = new Set(), windowSeen = new Set();
   for (let i=0; i<queue.length; i++) {
-    for (const next of neighbors(queue[i])) {
-      if (state.floor[next] && !lit.has(next) && canCross(queue[i],next)) {
-        lit.add(next);
-        queue.push(next);
+    const {index,distance,lamp} = queue[i];
+    const seen = lamp ? lampSeen : windowSeen;
+    if (seen.has(index)) continue;
+    seen.add(index);
+    const strength = lamp ? 1 - distance*.13 : daylight === 'day' ? .92 : .66;
+    const previous = values.get(index);
+    if (!previous || previous.strength < strength) values.set(index,{strength,lamp});
+    if (lamp && distance >= 5) continue;
+    for (const next of neighbors(index)) {
+      if (state.floor[next] && !seen.has(next) && canCross(index,next)) {
+        queue.push({index:next,distance:distance+1,lamp});
       }
     }
   }
-  return lit;
+  return values;
 }
 function paths(from) {
   const parents = new Map();
@@ -290,31 +304,44 @@ function buildFloor(a,b) {
   status('Built ' + added.length + ' floor tile(s) for ' + money(cost) + '.');
   changed();
 }
+function isFinish(key) { return key === 'tile' || key === 'wood'; }
+function areaTool() { return tool === 'floor' || isFinish(tool); }
+function paintFloor(a,b) {
+  const floor = rectangle(a,b).filter(index => state.floor[index]);
+  if (!floor.length) return status('Build a room here first.');
+  const changedTiles = floor.filter(index => state.finishes[index] !== tool);
+  if (!changedTiles.length) return status('That finish is already installed.');
+  const cost = changedTiles.length * items[tool].cost;
+  if (state.cash < cost) return status('You need ' + money(cost) + ' for that finish.');
+  changedTiles.forEach(index => { state.finishes[index] = tool; });
+  charge(cost);
+  status(items[tool].label + ' installed on ' + changedTiles.length + ' tile(s).');
+  changed();
+}
+function applyArea(a,b) {
+  if (tool === 'floor') return buildFloor(a,b);
+  return paintFloor(a,b);
+}
 function decorate(index) {
+  if (isFinish(tool)) return paintFloor(index,index);
   const cost = items[tool].cost;
-  if (tool === 'tile' || tool === 'wood') {
-    if (state.finishes[index] === tool) return status('That finish is already installed.');
-    if (state.cash < cost) return status('You need ' + money(cost) + '.');
-    state.finishes[index] = tool;
-  } else {
-    const side = Number($('edge').value);
-    const next = edgeNeighbor(index,side);
-    if (index === state.door && side === 2) return status('Leave the entrance clear.');
-    if (tool === 'window' && state.floor[next]) return status('Place windows on an exterior wall.');
-    const key = edgeKey(index,side);
-    const previous = state.edges[key];
-    if (previous === tool) {
-      delete state.edges[key];
-      status('Removed ' + items[tool].label.toLowerCase() + '.');
-      return changed();
-    }
-    if (state.cash < cost) return status('You need ' + money(cost) + '.');
-    state.edges[key] = tool;
-    if (!validLayout()) {
-      if (previous) state.edges[key] = previous;
-      else delete state.edges[key];
-      return status('Keep a walking path between the entrance and customers and equipment.');
-    }
+  const side = Number($('edge').value);
+  const next = edgeNeighbor(index,side);
+  if (index === state.door && side === 2) return status('Leave the entrance clear.');
+  if (tool === 'window' && state.floor[next]) return status('Place windows on an exterior wall.');
+  const key = edgeKey(index,side);
+  const previous = state.edges[key];
+  if (previous === tool) {
+    delete state.edges[key];
+    status('Removed ' + items[tool].label.toLowerCase() + '.');
+    return changed();
+  }
+  if (state.cash < cost) return status('You need ' + money(cost) + '.');
+  state.edges[key] = tool;
+  if (!validLayout()) {
+    if (previous) state.edges[key] = previous;
+    else delete state.edges[key];
+    return status('Keep a walking path between the entrance and customers and equipment.');
   }
   charge(cost);
   status(items[tool].label + ' installed.');
@@ -361,7 +388,13 @@ function edit(index) {
     if (moving !== null) state.equipment[moving] = type;
     return status('Leave a clear walking path to the side of every piece of equipment.');
   }
-  if (moving !== null) setTool('select');
+  if (moving !== null) {
+    if (state.levels[moving]) {
+      state.levels[index] = state.levels[moving];
+      delete state.levels[moving];
+    }
+    setTool('select');
+  }
   moving = null;
   charge(cost);
   status(items[type].label + ' placed.');
@@ -380,7 +413,29 @@ function saleBlocked(index) {
   }
   return '';
 }
-function resale(index) { return Math.floor(items[state.equipment[index]].cost / 2); }
+function isMachine(index) { return ['washer','dryer'].includes(state.equipment[index]); }
+function machineLevel(index) { return state.levels[index] || 1; }
+function upgradeCost(index,level = machineLevel(index)) {
+  return Math.round(items[state.equipment[index]].cost * (.5 + (level-1)*.25));
+}
+function cycleTime(index) {
+  const base = state.equipment[index] === 'washer' ? 14 : 11;
+  return Math.ceil(base * (1 - (machineLevel(index)-1)*.20));
+}
+function upgradeSelected() {
+  if (selected === null || !isMachine(selected) || machineLevel(selected) >= 3 || machineInUse(selected)) return;
+  const cost = upgradeCost(selected);
+  if (state.cash < cost) return status('You need ' + money(cost) + ' for this upgrade.');
+  state.levels[selected] = machineLevel(selected)+1;
+  charge(cost);
+  status(items[state.equipment[selected]].label + ' upgraded to level ' + machineLevel(selected) + '.');
+  changed();
+}
+function resale(index) {
+  let total = items[state.equipment[index]].cost;
+  for (let level=1; level<machineLevel(index); level++) total += upgradeCost(index,level);
+  return Math.floor(total/2);
+}
 function setTool(key) {
   tool = key;
   $('edgeControl').hidden = !['wall','window'].includes(key);
@@ -397,6 +452,7 @@ function sellSelected() {
   const price = resale(selected);
   const label = items[state.equipment[selected]].label;
   state.equipment[selected] = null;
+  delete state.levels[selected];
   state.cash += price;
   state.resales += price;
   selected = null;
@@ -460,9 +516,69 @@ function sidewalkRoute(from,to) {
   return steps;
 }
 function depart(customer) {
+  customer.machine = null;
+  if (customer.pos >= size) {
+    customer.path = sidewalkRoute(customer.pos-size,customer.origin);
+    customer.nextPhase = 'gone';
+    customer.phase = 'walking';
+    return;
+  }
   const column = state.door % width;
   moveCustomer(customer,paths(customer.pos),state.door,'gone');
   customer.path.push(size + column,...sidewalkRoute(column,customer.origin));
+}
+function washLine(current) {
+  if (!current.washers.length || state.door === null) return [];
+  const access = current.washers.flatMap(machine => machine.access)
+    .map(index => route(current.map,index));
+  const inside = access.reduce((best,path) => path.length < best.length ? path : best);
+  const column = state.door % width;
+  const end = column < width / 2 ? width-1 : 0;
+  return [...inside.reverse(),state.door,size+column,...sidewalkRoute(column,end)];
+}
+function lineStep(customer,target) {
+  const from = customer.pos;
+  if (from === target) return from;
+  const doorColumn = state.door%width;
+  if (from >= size) {
+    if (target >= size) return from + Math.sign(target-from);
+    if (from === size+doorColumn) return state.door;
+    return from + Math.sign(size+doorColumn-from);
+  }
+  if (target >= size && from === state.door) return size+doorColumn;
+  const map = paths(from);
+  const destination = target >= size ? state.door : target;
+  return map.has(destination) ? (route(map,destination)[0] ?? from) : from;
+}
+function advanceWashLine(line,machines,reserved,patience) {
+  const waiting = state.customers.filter(customer => customer.phase === 'waitWash');
+  const occupied = new Set(waiting.map(customer => customer.pos));
+  let slot = 0;
+  for (const customer of waiting) {
+    if (customer.pos === line[0] && slot === 0 &&
+        assign(customer,machines,reserved,paths(customer.pos),'wash')) {
+      occupied.delete(customer.pos);
+      customer.assignedAt = state.clock;
+      continue;
+    }
+    const target = line[Math.min(slot++,line.length-1)];
+    if (target === undefined) {
+      depart(customer);
+      continue;
+    }
+    const position = line.indexOf(customer.pos);
+    const destination = line.indexOf(target);
+    const step = position < 0 ? lineStep(customer,target) : line[position + Math.sign(destination-position)];
+    if (step !== customer.pos && !occupied.has(step)) {
+      occupied.delete(customer.pos);
+      customer.pos = step;
+      occupied.add(step);
+    } else if (++customer.wait >= patience) {
+      occupied.delete(customer.pos);
+      state.lost++;
+      depart(customer);
+    }
+  }
 }
 function tick() {
   const current = shop();
@@ -470,43 +586,35 @@ function tick() {
   const accepting = gameTime().accepting;
   if (!accepting) {
     for (const customer of state.customers) {
-      if (customer.phase === 'departed' || customer.nextPhase === 'gone') continue;
-      customer.machine = null;
-      if (customer.pos >= size) {
-        customer.path = sidewalkRoute(customer.pos - size,customer.origin);
-        customer.nextPhase = 'gone';
-      } else depart(customer);
+      if (customer.phase !== 'departed' && customer.nextPhase !== 'gone') depart(customer);
     }
   }
+  const line = washLine(current);
   if (current.open && accepting && ++state.arrival >= 9) {
     state.arrival = 0;
-    const id = ++state.serial;
-    const origin = id % 2 ? 0 : width - 1;
-    const path = [...sidewalkRoute(origin,state.door % width),state.door];
-    state.customers.push({id,origin,pos:size + origin,phase:'walking',nextPhase:'waitWash',path,machine:null,wait:0});
-  
+    const origin = line.at(-1)-size;
+    const pos = size+origin;
+    if (!state.customers.some(customer => customer.pos === pos && customer.phase === 'waitWash')) {
+      state.customers.push({id:++state.serial,origin,pos,phase:'waitWash',path:[],machine:null,wait:0});
+    } else state.lost++;
   }
   const reserved = new Set(state.customers.map(customer => customer.machine).filter(index => index !== null));
-  const patience = readyEquipment('bench',current.map).length ? 35 : 22;
+  const patience = readyEquipment('bench',current.map).length ? 75 : 50;
   const hasSnacks = readyEquipment('snack',current.map).length > 0;
+  if (accepting) advanceWashLine(line,current.washers,reserved,patience);
   for (const customer of state.customers) {
     if (customer.phase === 'departed') {
       customer.phase = 'gone';
     } else if (customer.phase === 'walking') {
+      if (customer.assignedAt === state.clock) continue;
       if (customer.path.length) customer.pos = customer.path.shift();
       if (!customer.path.length) {
         customer.phase = customer.nextPhase;
-        customer.timer = customer.phase === 'wash' ? 14 : 11;
+        if (customer.phase === 'wash' || customer.phase === 'dry') customer.timer = cycleTime(customer.machine);
         if (customer.phase === 'gone' && customer.pos >= size) customer.phase = 'departed';
       }
-    } else if (customer.phase === 'waitWash' || customer.phase === 'waitDry') {
-      const washing = customer.phase === 'waitWash';
-      if (assign(customer, washing ? current.washers : current.dryers, reserved, paths(customer.pos), washing ? 'wash' : 'dry')) continue;
-      customer.wait++;
-      if (washing && customer.wait >= patience) {
-        state.lost++;
-        depart(customer);
-      }
+    } else if (customer.phase === 'waitDry') {
+      assign(customer,current.dryers,reserved,paths(customer.pos),'dry');
     } else if ((customer.phase === 'wash' || customer.phase === 'dry') && --customer.timer <= 0) {
       const washing = customer.phase === 'wash';
       if (washing) {
@@ -529,6 +637,7 @@ function tick() {
 const sprites = new Map();
 function drawPeople() {
   const active = new Set();
+  const lanes = new Map();
   for (const customer of state.customers) {
     active.add(customer.id);
     let sprite = sprites.get(customer.id);
@@ -543,6 +652,13 @@ function drawPeople() {
       sprites.set(customer.id,sprite);
     }
     const offset = customer.pos >= size ? -12 : 0;
+    const lane = customer.phase === 'waitWash' ? 'queue' : customer.nextPhase === 'gone' ? 'exit' : 'service';
+    const key = customer.pos + ':' + lane;
+    const overlap = lanes.get(key) || 0;
+    lanes.set(key,overlap+1);
+    const x = lane === 'queue' ? 0 : lane === 'exit' ? 53 : -48;
+    const y = Math.min(overlap,3)*26 - (lane === 'service' ? 16 : 0);
+    sprite.children[0].style.transform = 'translate(' + x + '%,' + y + '%)';
     sprite.style.transform = 'translate(' + ((customer.pos%width)*100) + '%,' +
       (Math.floor(customer.pos/width)*100+offset) + '%)';
     if (fresh) $('people').append(sprite);
@@ -559,20 +675,25 @@ function render() {
   $('site').dataset.light = time.light;
   const preview = new Set(drag ? rectangle(drag.start,drag.end) : []);
   const busy = new Set(state.customers.filter(customer => customer.phase === 'wash' || customer.phase === 'dry').map(customer => customer.machine));
-  const lit = lightMap(time.light !== 'night');
+  const lit = lightMap(time.light === 'night' ? null : time.light);
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
     const room = state.floor[index];
     const highlighted = preview.has(index) || index === moving || index === selected;
+    const lighting = lit.get(index);
+    const brightness = highlighted ? 1 : lighting?.strength ?? .23;
     const edgeTypes = room ? [0,1,2,3].map(side => edgeType(index,side)) : [];
-    const visual = [item,room,index === state.door,highlighted,lit.has(index),
+    const visual = [item,room,index === state.door,highlighted,brightness,lighting?.lamp,machineLevel(index),
       ...[0,1,2,3].map(side => Boolean(state.floor[edgeNeighbor(index,side)])),
       state.finishes[index],busy.has(index),...edgeTypes].join('/');
     if (tile.dataset.visual === visual) return;
     tile.dataset.visual = visual;
     tile.className = 'tile' + (room ? ' room' : '') + (index === state.door ? ' door' : '') + (highlighted ? ' preview' : '');
     tile.toggleAttribute('data-wall', room);
-    tile.dataset.lit = String(!room || lit.has(index) || highlighted);
+    tile.dataset.lit = String(Boolean(lighting));
+    tile.dataset.lamp = String(Boolean(lighting?.lamp));
+    tile.style.setProperty('--brightness',brightness);
+    tile.style.setProperty('--glow',lighting?.lamp ? (brightness*.22).toFixed(2) : '0');
     tile.dataset.finish = state.finishes[index] || '';
     const walls = edgeTypes.map((edge,side) => (edge || !state.floor[edgeNeighbor(index,side)]) &&
       !(index === state.door && side === 2));
@@ -582,7 +703,7 @@ function render() {
     if (item) {
       const fixture = document.createElement('span');
       fixture.className = 'fixture ' + item + (busy.has(index) ? ' busy' : '');
-      fixture.textContent = items[item].icon;
+      fixture.textContent = items[item].icon + (isMachine(index) && machineLevel(index) > 1 ? machineLevel(index) : '');
       tile.append(fixture);
     }
     edgeTypes.forEach((edge,side) => {
@@ -597,7 +718,13 @@ function render() {
   actionPanel.hidden = selected === null;
   if (selected !== null) {
     const item = items[state.equipment[selected]];
-    $('equipmentName').textContent = item.label;
+    const machine = isMachine(selected);
+    const level = machineLevel(selected);
+    const upgrade = $('upgradeItem');
+    upgrade.hidden = !machine;
+    upgrade.disabled = level >= 3 || machineInUse(selected) || (machine && state.cash < upgradeCost(selected));
+    if (machine) upgrade.textContent = level < 3 ? 'Upgrade · ' + money(upgradeCost(selected)) : 'Max level';
+    $('equipmentName').textContent = item.label + (machine ? ' · Lv ' + level : '');
     $('sellItem').textContent = 'Sell · ' + money(resale(selected));
     const blocked = saleBlocked(selected);
     $('sellItem').disabled = Boolean(blocked);
@@ -637,8 +764,8 @@ for (let index=0; index<size; index++) {
       selected = null;
       return render();
     }
-    if (tool !== 'floor') edit(index);
-    else if (!event.detail) buildFloor(index,index);
+    if (!areaTool()) edit(index);
+    else if (!event.detail) applyArea(index,index);
   });
   tiles.push(tile);
   $('board').append(tile);
@@ -648,10 +775,11 @@ for (const [key,item] of Object.entries(items)) {
   button.innerHTML = item.label + '<small>' + (item.description || money(item.cost)) + '</small>';
   button.setAttribute('aria-pressed',String(key === tool));
   button.addEventListener('click', () => {
+    leaveCameraMode();
     setTool(key);
     moving = null;
     selected = null;
-    status(key === 'floor' ? 'Drag across the lot to build a room.' : key === 'select' ? 'Tap equipment to move or sell it.' : 'Select a floor tile for ' + item.label.toLowerCase() + '.');
+    status(areaTool() ? 'Drag across the map to select several tiles.' : key === 'select' ? 'Tap equipment to move or sell it.' : 'Select a floor tile for ' + item.label.toLowerCase() + '.');
     render();
   });
   toolButtons.set(key,button);
@@ -681,12 +809,28 @@ $('zoom').addEventListener('click', () => {
   setZoom(zoom*1.35);
 });
 $('zoomOut').addEventListener('click', () => setZoom(zoom/1.35));
-$('fit').addEventListener('click', () => setZoom(1));
+$('fit').addEventListener('click', () => { leaveCameraMode(); setZoom(1); });
+function setPanning(active) {
+  panning = active;
+  mapView.dataset.pan = String(active);
+  $('pan').setAttribute('aria-pressed',String(active));
+  $('pan').textContent = active ? 'Resume building' : 'Pan';
+}
+function resetPointers() {
+  pointers.clear();
+  gesture = null;
+  if (drag) {
+    drag = null;
+    render();
+  }
+}
+function leaveCameraMode() {
+  resetPointers();
+  setPanning(false);
+}
 $('pan').addEventListener('click', () => {
-  panning = !panning;
-  mapView.dataset.pan = String(panning);
-  $('pan').setAttribute('aria-pressed',String(panning));
-  $('pan').textContent = panning ? 'Pan on' : 'Pan';
+  resetPointers();
+  setPanning(!panning);
 });
 mapView.addEventListener('wheel', event => {
   if (!panning && !event.ctrlKey) return;
@@ -702,6 +846,7 @@ function pinchGeometry() {
 }
 mapView.addEventListener('pointerdown', event => {
   if (event.button !== 0 && event.button !== 1) return;
+  if (event.isPrimary && pointers.size) resetPointers();
   pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
   if (pointers.size === 2) {
     const {x,y,size} = pinchGeometry();
@@ -732,7 +877,20 @@ function endGesture(event) {
   if (!pointers.size) gesture = null;
 }
 mapView.addEventListener('pointerup',endGesture);
-mapView.addEventListener('pointercancel',endGesture);
+mapView.addEventListener('pointercancel',event => {
+  endGesture(event);
+  resetPointers();
+});
+mapView.addEventListener('lostpointercapture',event => {
+  if (event.target === mapView && pointers.has(event.pointerId)) {
+    endGesture(event);
+    resetPointers();
+  }
+});
+window.addEventListener('blur',resetPointers);
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden) resetPointers();
+});
 window.addEventListener('pointerup',endGesture);
 window.addEventListener('pointercancel',endGesture);
 $('moveItem').addEventListener('click', () => {
@@ -744,6 +902,7 @@ $('moveItem').addEventListener('click', () => {
   render();
 });
 $('sellItem').addEventListener('click',sellSelected);
+$('upgradeItem').addEventListener('click',upgradeSelected);
 $('closeItem').addEventListener('click', () => {
   selected = null;
   render();
@@ -768,7 +927,7 @@ function tileAt(x,y) {
 }
 board.addEventListener('pointerdown', event => {
   const index = event.target.closest('[data-index]')?.dataset.index;
-  if (gesture || panning || tool !== 'floor' || index === undefined || state.equipment[index] || event.button !== 0 || drag) return;
+  if (gesture || panning || !areaTool() || index === undefined || (tool === 'floor' && state.equipment[index]) || event.button !== 0 || drag) return;
   drag = {start:Number(index),end:Number(index),pointer:event.pointerId};
   board.setPointerCapture(event.pointerId);
   render();
@@ -786,7 +945,7 @@ board.addEventListener('pointerup', event => {
   const {start,end} = drag;
   const finalTile = tileAt(event.clientX,event.clientY);
   drag = null;
-  buildFloor(start,finalTile === undefined ? end : Number(finalTile));
+  applyArea(start,finalTile === undefined ? end : Number(finalTile));
   render();
 });
 board.addEventListener('lostpointercapture', event => {
