@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.3.0">
+<meta name="game-version" content="0.4.0">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -38,13 +38,29 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 .map-controls,.equipment-actions,.code-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
 .map-view{overflow:auto;max-height:68vh;overscroll-behavior:contain;border-radius:8px}
 .map-view[data-zoom="false"]{max-height:none}
-.map-view[data-zoom="true"] .site{min-width:880px}
+
 .map-view[data-pan="true"] .board{touch-action:auto;cursor:grab}
 .equipment-actions[hidden]{display:none}
 .equipment-actions{margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:8px}
 .equipment-actions strong{margin-right:auto}.equipment-actions button:disabled{opacity:.55}
 .code-form input{flex:1;min-width:7ch;width:100%;font:inherit;color:inherit;background:#101e1b;border:1px solid var(--line);border-radius:8px;padding:8px}
 .code-form{margin-top:10px}#codeStatus{display:block;color:var(--muted)}
+
+.map-view{touch-action:none;overflow:hidden}.map-view[data-pan="true"] .board{touch-action:none;cursor:grab}
+.site{container-type:inline-size}.people{position:absolute;inset:0;pointer-events:none;z-index:2}
+.site[data-light]::after{z-index:3}
+.walker{position:absolute;top:0;left:0;width:calc(100% / var(--columns));aspect-ratio:1;transition:transform var(--walk-time,550ms) linear}
+.walker .person{transform:none}
+.tile.room[data-finish="tile"]{background:repeating-conic-gradient(#cee1dd 0% 25%,#afc9c4 0% 50%) 0 0/50% 50%}
+.tile.room[data-finish="wood"]{background:repeating-linear-gradient(0deg,#b58555 0 26%,#89623b 26% 30%,#c99a67 30% 63%,#89623b 63% 67%)}
+.tile.room[data-lit="false"]{filter:brightness(.27)}
+.tile .glass{position:absolute;pointer-events:none;background:#8ee4f5;box-shadow:0 0 3px #8ee4f5;z-index:1}
+.glass.n,.glass.s{left:16%;width:68%;height:4px}.glass.n{top:-3px}.glass.s{bottom:-3px}
+.glass.w,.glass.e{top:16%;height:68%;width:4px}.glass.w{left:-3px}.glass.e{right:-3px}
+.fixture.lamp{background:#ffdf8a}.fixture.table{background:#ad7950}
+.build-menu{margin-top:12px}.build-menu h3{margin:0 0 5px;font-size:13px;color:var(--muted)}
+.build-menu .tools{margin:5px 0 12px}.map-controls select,.build-menu select{font:inherit;color:inherit;background:#203a32;border:1px solid var(--line);border-radius:8px;padding:7px}
+@media(prefers-reduced-motion:reduce){.walker{transition:none}}
 </style>
 </head>
 <body><main>
@@ -58,26 +74,36 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 </div>
 <div class="layout">
 <section class="panel"><h2>Build your laundromat</h2>
-<div class="map-controls"><button type="button" id="zoom" aria-pressed="false">Zoom in</button><button type="button" id="pan" aria-pressed="false" hidden>Pan map</button></div>
-<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div></div></div>
+<div class="map-controls">
+<button type="button" id="pan" aria-pressed="false">Pan</button>
+<button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+<button type="button" id="zoom" aria-label="Zoom in">+</button>
+<button type="button" id="fit">Whole map</button>
+<output id="zoomLevel">100%</output>
+</div>
+<div class="map-view" id="mapView" data-zoom="false"><div class="site" id="site"><div id="board" class="board" aria-label="Grass building lot"></div><div id="sidewalk" class="sidewalk" aria-label="Sidewalk"></div><div class="road" role="img" aria-label="Road"></div><div class="people" id="people" aria-hidden="true"></div></div></div>
 <div class="equipment-actions" id="equipmentActions" hidden>
 <strong id="equipmentName"></strong><button type="button" id="moveItem">Move</button>
 <button type="button" id="sellItem">Sell</button><button type="button" id="closeItem">Cancel</button>
 <small id="equipmentHint"></small></div>
-<div id="tools" class="tools" aria-label="Build tools"></div>
+<details class="build-menu" open><summary>Build</summary>
+<h3>Structure &amp; finishes</h3><div id="tools" class="tools"></div>
+<label id="edgeControl" hidden>Wall side <select id="edge"><option value="0">Top</option><option value="1">Right</option><option value="2">Bottom</option><option value="3">Left</option></select></label>
+<h3>Machines &amp; furnishings</h3><div id="furnishings" class="tools"></div>
+</details>
 <p id="status" class="status" role="status"></p>
 </section>
 <aside class="panel">
 <h2>Operating ledger</h2>
 <dl><dt>Wash revenue</dt><dd id="wash"></dd><dt>Dry revenue</dt><dd id="dry"></dd><dt>Snack revenue</dt><dd id="snacks"></dd><dt>Utilities and stock</dt><dd id="expenses"></dd><dt class="total">Operating profit</dt><dd class="total" id="net"></dd><dt>Construction and equipment</dt><dd id="build"></dd><dt>Equipment resales</dt><dd id="resales"></dd><dt>Code rewards</dt><dd id="rewards"></dd></dl>
 <h2>Customer flow</h2>
-<small>Open 08:00–22:00 · Customers already inside can finish after closing.</small>
+<small>Open 08:00–22:00 · Customers leave at closing time.</small>
 <dl><dt>Waiting to wash</dt><dd id="waitingWash"></dd><dt>Waiting to dry</dt><dd id="waitingDry"></dd><dt>Left the queue</dt><dd id="lost"></dd></dl>
 <div class="goal"><strong>First expansion</strong><p id="goal"></p></div>
 <details><summary>Enter a code</summary>
 <form class="code-form" id="codeForm"><input id="codeInput" aria-label="Game code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter code"><button>Redeem</button></form>
 <output id="codeStatus" aria-live="polite"></output></details>
-<details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Tap equipment to move it or sell it. Use Zoom in and Pan map for a closer look. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
+<details><summary>How to play</summary><p>Drag a room along the street. Add an entrance on its bottom edge, then place a washer and dryer. Keep a path of empty floor from the entrance to a side of each machine.</p><p>Tap equipment to move it or sell it. Drag in Pan mode, pinch with two fingers or use the zoom buttons. Add windows for daylight and lamps for nighttime lighting. Benches help waiting customers stay longer, and snack machines earn extra sales. Drag more floor next to your shop to expand it.</p></details>
 </aside>
 </div><footer class="version"><span id="saveStatus"></span><output id="updateStatus" aria-live="polite"></output><button type="button" id="updates"><span id="version"></span> · Check for updates</button></footer>
 </main>
@@ -91,16 +117,23 @@ const saveKey = 'the-mat-v1';
 const items = {
   floor: {label:'Room', cost:45, description:'$45 / tile'},
   door: {label:'Entrance', cost:100},
+  wall: {label:'Wall', cost:35, description:'$35 / edge'},
+  window: {label:'Window', cost:90},
+  tile: {label:'Tile finish', cost:18},
+  wood: {label:'Wood finish', cost:26},
   washer: {label:'Washer', cost:650, icon:'W'},
   dryer: {label:'Dryer', cost:500, icon:'D'},
   bench: {label:'Bench', cost:100, icon:'B'},
   snack: {label:'Snacks', cost:325, icon:'S'},
+  lamp: {label:'Lamp', cost:80, icon:'✦'},
+  table: {label:'Folding table', cost:140, icon:'T'},
   select: {label:'Select', description:'Equipment'}
 };
 const $ = id => document.getElementById(id);
 const money = amount => (amount < 0 ? '−' : '') + '$' + Math.abs(amount).toLocaleString('en-US');
 const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
+  edges:{}, finishes:{},
   customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
   wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false
 });
@@ -108,7 +141,7 @@ function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey));
     if (!Array.isArray(saved?.customers)) return startingState();
-    if (saved.floor?.length === size && saved.equipment?.length === size) return saved;
+    if (saved.floor?.length === size && saved.equipment?.length === size) return {...startingState(),...saved};
     const oldSize = saved.floor?.length;
     if ([80,140].includes(oldSize) && saved.equipment?.length === oldSize) {
       const fresh = startingState();
@@ -152,6 +185,41 @@ function neighbors(index) {
   return [index-width, x < width-1 ? index+1 : -1, index+width, x > 0 ? index-1 : -1]
     .filter(next => next >= 0 && next < size);
 }
+function edgeNeighbor(index, side) {
+  const x = index % width;
+  return [index-width, x < width-1 ? index+1 : -1, index+width, x > 0 ? index-1 : -1][side];
+}
+function edgeKey(index,side) {
+  const next = edgeNeighbor(index,side);
+  return state.floor[next] ? Math.min(index,next) + ':' + Math.max(index,next) : index + '/' + side;
+}
+function edgeType(index,side) {
+  return state.edges[edgeKey(index,side)];
+}
+function canCross(from,to) {
+  const side = [0,1,2,3].find(side => edgeNeighbor(from,side) === to);
+  return side !== undefined && !edgeType(from,side);
+}
+function lightMap(daylight) {
+  const lit = new Set(), queue = [];
+  state.floor.forEach((room,index) => {
+    if (!room) return;
+    if (state.equipment[index] === 'lamp' ||
+        (daylight && [0,1,2,3].some(side => edgeType(index,side) === 'window'))) {
+      lit.add(index);
+      queue.push(index);
+    }
+  });
+  for (let i=0; i<queue.length; i++) {
+    for (const next of neighbors(queue[i])) {
+      if (state.floor[next] && !lit.has(next) && canCross(queue[i],next)) {
+        lit.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return lit;
+}
 function paths(from) {
   const parents = new Map();
   if (from === null || !state.floor[from] || state.equipment[from]) return parents;
@@ -159,7 +227,7 @@ function paths(from) {
   parents.set(from, null);
   for (let cursor = 0; cursor < queue.length; cursor++) {
     for (const next of neighbors(queue[cursor])) {
-      if (state.floor[next] && !state.equipment[next] && !parents.has(next)) {
+      if (state.floor[next] && !state.equipment[next] && !parents.has(next) && canCross(queue[cursor],next)) {
         parents.set(next, queue[cursor]);
         queue.push(next);
       }
@@ -175,7 +243,7 @@ function route(parents, destination) {
 function readyEquipment(type, parents) {
   return state.equipment.flatMap((item,index) => {
     if (item !== type) return [];
-    const access = neighbors(index).filter(next => parents.has(next));
+    const access = neighbors(index).filter(next => parents.has(next) && canCross(index,next));
     return access.length ? [{index, access}] : [];
   });
 }
@@ -209,19 +277,58 @@ function buildFloor(a,b) {
   const cost = added.length * items.floor.cost;
   if (state.cash < cost) return status('You need ' + money(cost) + ' for that room.');
   const firstExpansion = existing && operatingProfit() >= 180 && added.length >= 4;
+  // An expansion opens its shared exterior edges into the new space.
+  added.forEach(index => {
+    [0,1,2,3].forEach(side => {
+      const next = edgeNeighbor(index,side);
+      if (state.floor[next]) delete state.edges[next + '/' + ((side + 2) % 4)];
+    });
+  });
   added.forEach(index => { state.floor[index] = true; });
   charge(cost);
   if (firstExpansion) state.expanded = true;
   status('Built ' + added.length + ' floor tile(s) for ' + money(cost) + '.');
   changed();
 }
+function decorate(index) {
+  const cost = items[tool].cost;
+  if (tool === 'tile' || tool === 'wood') {
+    if (state.finishes[index] === tool) return status('That finish is already installed.');
+    if (state.cash < cost) return status('You need ' + money(cost) + '.');
+    state.finishes[index] = tool;
+  } else {
+    const side = Number($('edge').value);
+    const next = edgeNeighbor(index,side);
+    if (index === state.door && side === 2) return status('Leave the entrance clear.');
+    if (tool === 'window' && state.floor[next]) return status('Place windows on an exterior wall.');
+    const key = edgeKey(index,side);
+    const previous = state.edges[key];
+    if (previous === tool) {
+      delete state.edges[key];
+      status('Removed ' + items[tool].label.toLowerCase() + '.');
+      return changed();
+    }
+    if (state.cash < cost) return status('You need ' + money(cost) + '.');
+    state.edges[key] = tool;
+    if (!validLayout()) {
+      if (previous) state.edges[key] = previous;
+      else delete state.edges[key];
+      return status('Keep a walking path between the entrance and customers and equipment.');
+    }
+  }
+  charge(cost);
+  status(items[tool].label + ' installed.');
+  changed();
+}
 function edit(index) {
   if (!state.floor[index]) return status('Build a room here first.');
+  if (['wall','window','tile','wood'].includes(tool)) return decorate(index);
   if (tool === 'door') {
     if (index < size-width) return status('Place the entrance on a tile facing the street.');
     if (state.door === index) return status('The entrance is already here.');
     if (state.customers.length) return status('Wait until the shop is empty to move the entrance.');
     if (state.equipment[index]) return status('Choose an empty tile.');
+    if (edgeType(index,2)) return status('Remove the wall or window from this edge first.');
     if (state.door === null && state.cash < items.door.cost) return status('You need $100 for an entrance.');
     const previousDoor = state.door;
     state.door = index;
@@ -276,6 +383,7 @@ function saleBlocked(index) {
 function resale(index) { return Math.floor(items[state.equipment[index]].cost / 2); }
 function setTool(key) {
   tool = key;
+  $('edgeControl').hidden = !['wall','window'].includes(key);
   toolButtons.forEach((button,id) => button.setAttribute('aria-pressed',String(id === key || (key === 'move' && id === 'select'))));
 }
 function inspect(index) {
@@ -298,8 +406,16 @@ function sellSelected() {
 function validLayout() {
   if (state.door === null) return true;
   const map = paths(state.door);
-  const equipmentAccessible = state.equipment.every((item,index) => !item || neighbors(index).some(next => map.has(next)));
-  return equipmentAccessible && state.customers.every(customer => customer.pos >= size || map.has(customer.pos));
+  const equipmentAccessible = state.equipment.every((item,index) => !item || neighbors(index).some(next => map.has(next) && canCross(index,next)));
+  return equipmentAccessible && state.customers.every(customer => {
+    if (customer.pos < size && !map.has(customer.pos)) return false;
+    let previous = customer.pos;
+    return customer.path.every(next => {
+      const passable = next >= size || previous >= size || canCross(previous,next);
+      previous = next;
+      return passable;
+    });
+  });
 }
 function changed() { render(); save(); }
 function earn(category, revenue, expense) {
@@ -351,7 +467,18 @@ function depart(customer) {
 function tick() {
   const current = shop();
   state.clock++;
-  if (current.open && gameTime().accepting && ++state.arrival >= 9) {
+  const accepting = gameTime().accepting;
+  if (!accepting) {
+    for (const customer of state.customers) {
+      if (customer.phase === 'departed' || customer.nextPhase === 'gone') continue;
+      customer.machine = null;
+      if (customer.pos >= size) {
+        customer.path = sidewalkRoute(customer.pos - size,customer.origin);
+        customer.nextPhase = 'gone';
+      } else depart(customer);
+    }
+  }
+  if (current.open && accepting && ++state.arrival >= 9) {
     state.arrival = 0;
     const id = ++state.serial;
     const origin = id % 2 ? 0 : width - 1;
@@ -399,39 +526,58 @@ function tick() {
   }
   state.customers = state.customers.filter(customer => customer.phase !== 'gone');
 }
-function drawPeople(parent,people) {
-  people.slice(0,3).forEach((customer, position) => {
-    const person = document.createElement('span');
-    person.className = 'person';
-    person.style.setProperty('--shirt',shirts[customer.id%shirts.length]);
-    person.style.transform = 'translateX(' + (position-1)*35 + '%)';
-    parent.append(person);
-  });
+const sprites = new Map();
+function drawPeople() {
+  const active = new Set();
+  for (const customer of state.customers) {
+    active.add(customer.id);
+    let sprite = sprites.get(customer.id);
+    const fresh = !sprite;
+    if (fresh) {
+      sprite = document.createElement('span');
+      sprite.className = 'walker';
+      const person = document.createElement('span');
+      person.className = 'person';
+      person.style.setProperty('--shirt',shirts[customer.id%shirts.length]);
+      sprite.append(person);
+      sprites.set(customer.id,sprite);
+    }
+    const offset = customer.pos >= size ? -12 : 0;
+    sprite.style.transform = 'translate(' + ((customer.pos%width)*100) + '%,' +
+      (Math.floor(customer.pos/width)*100+offset) + '%)';
+    if (fresh) $('people').append(sprite);
+  }
+  for (const [id,sprite] of sprites) {
+    if (!active.has(id)) {
+      sprite.remove();
+      sprites.delete(id);
+    }
+  }
 }
 function render() {
   const time = gameTime();
   $('site').dataset.light = time.light;
   const preview = new Set(drag ? rectangle(drag.start,drag.end) : []);
   const busy = new Set(state.customers.filter(customer => customer.phase === 'wash' || customer.phase === 'dry').map(customer => customer.machine));
-  const occupants = Array.from({length:size+width}, () => []);
-  state.customers.forEach(customer => occupants[customer.pos].push(customer));
+  const lit = lightMap(time.light !== 'night');
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
     const room = state.floor[index];
-    const walls = room ? [
-      !state.floor[index-width],
-      index%width === width-1 || !state.floor[index+1],
-      index !== state.door && !state.floor[index+width],
-      index%width === 0 || !state.floor[index-1]
-    ] : [];
-    tile.className = 'tile' + (room ? ' room' : '') + (index === state.door ? ' door' : '') + (preview.has(index) || index === moving || index === selected ? ' preview' : '');
-    tile.toggleAttribute('data-wall', room);
-    tile.style.borderWidth = walls.map(wall => wall ? '3px' : '0').join(' ');
-    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot'));
-    const people = occupants[index];
-    const visual = [item,busy.has(index),...people.map(customer => customer.id)].join('/');
+    const highlighted = preview.has(index) || index === moving || index === selected;
+    const edgeTypes = room ? [0,1,2,3].map(side => edgeType(index,side)) : [];
+    const visual = [item,room,index === state.door,highlighted,lit.has(index),
+      ...[0,1,2,3].map(side => Boolean(state.floor[edgeNeighbor(index,side)])),
+      state.finishes[index],busy.has(index),...edgeTypes].join('/');
     if (tile.dataset.visual === visual) return;
     tile.dataset.visual = visual;
+    tile.className = 'tile' + (room ? ' room' : '') + (index === state.door ? ' door' : '') + (highlighted ? ' preview' : '');
+    tile.toggleAttribute('data-wall', room);
+    tile.dataset.lit = String(!room || lit.has(index) || highlighted);
+    tile.dataset.finish = state.finishes[index] || '';
+    const walls = edgeTypes.map((edge,side) => (edge || !state.floor[edgeNeighbor(index,side)]) &&
+      !(index === state.door && side === 2));
+    tile.style.borderWidth = walls.map(wall => wall ? '3px' : '0').join(' ');
+    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot'));
     tile.replaceChildren();
     if (item) {
       const fixture = document.createElement('span');
@@ -439,16 +585,14 @@ function render() {
       fixture.textContent = items[item].icon;
       tile.append(fixture);
     }
-    drawPeople(tile,people);
+    edgeTypes.forEach((edge,side) => {
+      if (edge !== 'window') return;
+      const glass = document.createElement('span');
+      glass.className = 'glass ' + 'nesw'[side];
+      tile.append(glass);
+    });
   });
-  paving.forEach((tile,column) => {
-    const people = occupants[size+column];
-    const visual = people.map(customer => customer.id).join('/');
-    if (tile.dataset.visual === visual) return;
-    tile.dataset.visual = visual;
-    tile.replaceChildren();
-    drawPeople(tile,people);
-  });
+  drawPeople();
   const actionPanel = $('equipmentActions');
   actionPanel.hidden = selected === null;
   if (selected !== null) {
@@ -487,8 +631,8 @@ for (let index=0; index<size; index++) {
   tile.type = 'button';
   tile.dataset.index = index;
   tile.addEventListener('click', event => {
-    if (panning) return;
-    if (state.equipment[index] && moving === null) return inspect(index);
+    if (panning || performance.now() < suppressClicksUntil) return;
+    if (state.equipment[index] && moving === null && !['wall','window','tile','wood'].includes(tool)) return inspect(index);
     if (tool === 'select') {
       selected = null;
       return render();
@@ -511,31 +655,86 @@ for (const [key,item] of Object.entries(items)) {
     render();
   });
   toolButtons.set(key,button);
-  $('tools').append(button);
+  $(item.icon ? 'furnishings' : 'tools').append(button);
 }
 const board = $('board');
 $('site').style.setProperty('--columns',width);
 const mapView = $('mapView');
 let panning = false;
-function togglePan(active) {
-  panning = active;
-  mapView.dataset.pan = String(active);
-  $('pan').setAttribute('aria-pressed',String(active));
-  $('pan').textContent = active ? 'Resume building' : 'Pan map';
+let zoom = 1, suppressClicksUntil = 0;
+const pointers = new Map();
+let gesture = null;
+function setZoom(next,x = mapView.clientWidth/2,y = mapView.clientHeight/2,anchor = null) {
+  const ratio = Math.max(1,Math.min(4,next));
+  const world = anchor || [(mapView.scrollLeft+x)/zoom,(mapView.scrollTop+y)/zoom];
+  zoom = ratio;
+  mapView.dataset.zoom = String(zoom > 1);
+  $('site').style.width = (zoom * 100) + '%';
+  mapView.scrollLeft = world[0]*zoom-x;
+  mapView.scrollTop = world[1]*zoom-y;
+  $('zoomLevel').textContent = Math.round(zoom*100) + '%';
+  $('zoom').disabled = zoom >= 4;
+  $('zoomOut').disabled = zoom <= 1;
 }
 $('zoom').addEventListener('click', () => {
-  const zoomed = mapView.dataset.zoom !== 'true';
-  mapView.dataset.zoom = String(zoomed);
-  $('zoom').setAttribute('aria-pressed',String(zoomed));
-  $('zoom').textContent = zoomed ? 'Show whole map' : 'Zoom in';
-  $('pan').hidden = !zoomed;
-  togglePan(false);
-  if (zoomed) {
-    mapView.scrollLeft = (mapView.scrollWidth - mapView.clientWidth) / 2;
-    mapView.scrollTop = mapView.scrollHeight - mapView.clientHeight;
+  if (zoom === 1) return setZoom(1.5,mapView.clientWidth/2,mapView.clientHeight);
+  setZoom(zoom*1.35);
+});
+$('zoomOut').addEventListener('click', () => setZoom(zoom/1.35));
+$('fit').addEventListener('click', () => setZoom(1));
+$('pan').addEventListener('click', () => {
+  panning = !panning;
+  mapView.dataset.pan = String(panning);
+  $('pan').setAttribute('aria-pressed',String(panning));
+  $('pan').textContent = panning ? 'Pan on' : 'Pan';
+});
+mapView.addEventListener('wheel', event => {
+  if (!panning && !event.ctrlKey) return;
+  event.preventDefault();
+  const bounds = mapView.getBoundingClientRect();
+  setZoom(zoom*Math.exp(-event.deltaY/500),event.clientX-bounds.left,event.clientY-bounds.top);
+},{passive:false});
+function pinchGeometry() {
+  const [a,b] = pointers.values();
+  const bounds = mapView.getBoundingClientRect();
+  return {x:(a.x+b.x)/2-bounds.left,y:(a.y+b.y)/2-bounds.top,
+    size:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+}
+mapView.addEventListener('pointerdown', event => {
+  if (event.button !== 0 && event.button !== 1) return;
+  pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+  if (pointers.size === 2) {
+    const {x,y,size} = pinchGeometry();
+    gesture = {size,zoom,anchor:[(mapView.scrollLeft+x)/zoom,(mapView.scrollTop+y)/zoom]};
+    drag = null;
+    render();
+    for (const id of pointers.keys()) mapView.setPointerCapture(id);
+  } else if (pointers.size === 1 && (panning || event.button === 1)) {
+    gesture = {x:event.clientX,y:event.clientY,left:mapView.scrollLeft,top:mapView.scrollTop};
+    mapView.setPointerCapture(event.pointerId);
+  }
+},true);
+mapView.addEventListener('pointermove', event => {
+  if (!pointers.has(event.pointerId)) return;
+  pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+  if (!gesture) return;
+  if (pointers.size === 2 && gesture.anchor) {
+    const {x,y,size} = pinchGeometry();
+    setZoom(gesture.zoom*size/gesture.size,x,y,gesture.anchor);
+  } else if (pointers.size === 1 && !gesture.anchor) {
+    mapView.scrollLeft = gesture.left + gesture.x - event.clientX;
+    mapView.scrollTop = gesture.top + gesture.y - event.clientY;
   }
 });
-$('pan').addEventListener('click', () => togglePan(!panning));
+function endGesture(event) {
+  if (!pointers.delete(event.pointerId)) return;
+  if (gesture) suppressClicksUntil = performance.now() + 250;
+  if (!pointers.size) gesture = null;
+}
+mapView.addEventListener('pointerup',endGesture);
+mapView.addEventListener('pointercancel',endGesture);
+window.addEventListener('pointerup',endGesture);
+window.addEventListener('pointercancel',endGesture);
 $('moveItem').addEventListener('click', () => {
   if (selected === null || machineInUse(selected)) return;
   moving = selected;
@@ -569,7 +768,7 @@ function tileAt(x,y) {
 }
 board.addEventListener('pointerdown', event => {
   const index = event.target.closest('[data-index]')?.dataset.index;
-  if (panning || tool !== 'floor' || index === undefined || state.equipment[index] || event.button !== 0 || drag) return;
+  if (gesture || panning || tool !== 'floor' || index === undefined || state.equipment[index] || event.button !== 0 || drag) return;
   drag = {start:Number(index),end:Number(index),pointer:event.pointerId};
   board.setPointerCapture(event.pointerId);
   render();
@@ -597,6 +796,7 @@ board.addEventListener('lostpointercapture', event => {
 });
 for (const button of document.querySelectorAll('[data-speed]')) button.addEventListener('click', () => {
   speed = Number(button.dataset.speed);
+  schedule();
   document.querySelectorAll('[data-speed]').forEach(control => control.setAttribute('aria-pressed',String(control === button)));
 });
 status(state.floor.some(Boolean) ? 'Select a build tool to develop your laundromat.' : 'Drag a room along the street. Try a room 4 tiles wide and 3 deep.');
@@ -638,11 +838,19 @@ updateButton.addEventListener('click', async () => {
 });
 render();
 save();
-setInterval(() => {
-  if (!speed || document.hidden) return;
-  for (let step=0; step<speed; step++) tick();
-  render();
-  save();
-}, 650);
+let timer;
+function schedule() {
+  clearInterval(timer);
+  if (!speed) return;
+  $('site').style.setProperty('--walk-time',Math.round(570/speed) + 'ms');
+  timer = setInterval(() => {
+    if (document.hidden) return;
+    tick();
+    render();
+    save();
+  },650/speed);
+}
+setZoom(1);
+schedule();
 </script>
 </body></html>
