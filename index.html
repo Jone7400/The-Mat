@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="game-version" content="0.5.0">
+<meta name="game-version" content="0.5.1">
 <title>The Mat: Laundromat Tycoon</title>
 <style>
 :root{color-scheme:dark;--ink:#f7ecd9;--muted:#a6bcb5;--line:#35564d;--green:#a9edb7;--panel:#172c27;--orange:#ffc77f}
@@ -68,6 +68,9 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:12px 0}dd{mar
 .tile.room[data-lit]{filter:brightness(var(--brightness,1));transition:filter .45s ease}
 .tile.room[data-lamp="true"]::before{content:"";position:absolute;inset:0;pointer-events:none;background:#ffca66;opacity:var(--glow,0);transition:opacity .45s ease}
 .walker .person{transition:transform .28s ease}
+
+.walker,.walker .person{transition:none}
+.ceiling-light{position:absolute;top:8%;right:9%;width:19%;aspect-ratio:1;border-radius:50%;z-index:2;background:#fff2b3;box-shadow:0 0 0 1px #846d38,0 0 4px #ffd471;cursor:pointer}
 </style>
 </head>
 <body><main>
@@ -140,15 +143,24 @@ const $ = id => document.getElementById(id);
 const money = amount => (amount < 0 ? '−' : '') + '$' + Math.abs(amount).toLocaleString('en-US');
 const startingState = () => ({
   cash:3500, floor:Array(size).fill(false), equipment:Array(size).fill(null), door:null,
-  edges:{}, finishes:{}, levels:{},
+  edges:{}, finishes:{}, levels:{}, lamps:{},
   customers:[], clock:8 * 60 / minutesPerTick, arrival:0, serial:0, served:0, lost:0,
   wash:0, dry:0, snacks:0, expenses:0, build:0, resales:0, rewards:0, expanded:false
 });
+function migrateLamps(saved) {
+  saved.equipment.forEach((item,index) => {
+    if (item === 'lamp') {
+      saved.lamps[index] = true;
+      saved.equipment[index] = null;
+    }
+  });
+  return saved;
+}
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(saveKey));
     if (!Array.isArray(saved?.customers)) return startingState();
-    if (saved.floor?.length === size && saved.equipment?.length === size) return {...startingState(),...saved};
+    if (saved.floor?.length === size && saved.equipment?.length === size) return migrateLamps({...startingState(),...saved});
     const oldSize = saved.floor?.length;
     if ([80,140].includes(oldSize) && saved.equipment?.length === oldSize) {
       const fresh = startingState();
@@ -166,14 +178,15 @@ function load() {
         ...customer, pos:translate(customer.pos), machine:translate(customer.machine),
         path:customer.path.map(translate), origin:(customer.origin ?? (customer.id % 2 ? 0 : oldWidth - 1)) + left
       }));
-      return {...fresh, ...saved, floor:fresh.floor, equipment:fresh.equipment,
-        door:translate(saved.door), customers, clock:oldSize === 80 ? fresh.clock : saved.clock};
+      return migrateLamps({...fresh, ...saved, floor:fresh.floor, equipment:fresh.equipment,
+        door:translate(saved.door), customers, clock:oldSize === 80 ? fresh.clock : saved.clock});
     }
   } catch {}
   return startingState();
 }
 let state = load();
 let tool = 'floor', moving = null, selected = null, speed = 1, drag = null;
+let selectedLamp = false;
 const toolButtons = new Map();
 const tiles = [];
 const paving = [];
@@ -211,7 +224,7 @@ function lightMap(daylight) {
   const values = new Map(), queue = [];
   state.floor.forEach((room,index) => {
     if (!room) return;
-    if (state.equipment[index] === 'lamp') queue.push({index,distance:0,lamp:true});
+    if (state.lamps[index]) queue.push({index,distance:0,lamp:true});
     if (daylight && [0,1,2,3].some(side => edgeType(index,side) === 'window')) {
       queue.push({index,distance:0,lamp:false});
     }
@@ -350,6 +363,7 @@ function decorate(index) {
 function edit(index) {
   if (!state.floor[index]) return status('Build a room here first.');
   if (['wall','window','tile','wood'].includes(tool)) return decorate(index);
+  if (tool === 'lamp' || tool === 'moveLamp') return editLamp(index);
   if (tool === 'door') {
     if (index < size-width) return status('Place the entrance on a tile facing the street.');
     if (state.door === index) return status('The entrance is already here.');
@@ -400,6 +414,25 @@ function edit(index) {
   status(items[type].label + ' placed.');
   changed();
 }
+function editLamp(index) {
+  if (tool === 'moveLamp') {
+    if (index !== moving && state.lamps[index]) return status('There is already a lamp above this tile.');
+    if (index !== moving) {
+      delete state.lamps[moving];
+      state.lamps[index] = true;
+    }
+    moving = null;
+    setTool('select');
+    status('Lamp placed.');
+    return changed();
+  }
+  if (state.lamps[index]) return inspect(index,true);
+  if (state.cash < items.lamp.cost) return status('You need ' + money(items.lamp.cost) + ' for a lamp.');
+  state.lamps[index] = true;
+  charge(items.lamp.cost);
+  status('Ceiling lamp installed.');
+  changed();
+}
 function machineInUse(index) {
   return state.customers.some(customer => customer.machine === index);
 }
@@ -423,7 +456,7 @@ function cycleTime(index) {
   return Math.ceil(base * (1 - (machineLevel(index)-1)*.20));
 }
 function upgradeSelected() {
-  if (selected === null || !isMachine(selected) || machineLevel(selected) >= 3 || machineInUse(selected)) return;
+  if (selected === null || selectedLamp || !isMachine(selected) || machineLevel(selected) >= 3 || machineInUse(selected)) return;
   const cost = upgradeCost(selected);
   if (state.cash < cost) return status('You need ' + money(cost) + ' for this upgrade.');
   state.levels[selected] = machineLevel(selected)+1;
@@ -439,20 +472,24 @@ function resale(index) {
 function setTool(key) {
   tool = key;
   $('edgeControl').hidden = !['wall','window'].includes(key);
-  toolButtons.forEach((button,id) => button.setAttribute('aria-pressed',String(id === key || (key === 'move' && id === 'select'))));
+  toolButtons.forEach((button,id) => button.setAttribute('aria-pressed',String(id === key || (['move','moveLamp'].includes(key) && id === 'select'))));
 }
-function inspect(index) {
+function inspect(index,lamp = false) {
+  selectedLamp = lamp;
   selected = index;
   moving = null;
   setTool('select');
   render();
 }
 function sellSelected() {
-  if (selected === null || saleBlocked(selected)) return;
-  const price = resale(selected);
-  const label = items[state.equipment[selected]].label;
-  state.equipment[selected] = null;
-  delete state.levels[selected];
+  if (selected === null || (!selectedLamp && saleBlocked(selected))) return;
+  const price = selectedLamp ? Math.floor(items.lamp.cost/2) : resale(selected);
+  const label = selectedLamp ? items.lamp.label : items[state.equipment[selected]].label;
+  if (selectedLamp) delete state.lamps[selected];
+  else {
+    state.equipment[selected] = null;
+    delete state.levels[selected];
+  }
   state.cash += price;
   state.resales += price;
   selected = null;
@@ -635,40 +672,76 @@ function tick() {
   state.customers = state.customers.filter(customer => customer.phase !== 'gone');
 }
 const sprites = new Map();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let motionFrame = 0, lastFrame = 0;
+function positionSprite(sprite) {
+  sprite.element.style.transform = 'translate(' + sprite.x + '%,' + sprite.y + '%)';
+}
+function animatePeople(now) {
+  motionFrame = 0;
+  let movingPeople = false;
+  const seconds = Math.min((now - (lastFrame || now-16))/1000,.033);
+  lastFrame = now;
+  const tension = 10 * Math.sqrt(speed || 1);
+  // Damped movement carries velocity into the next tile and eases to a stop in the queue.
+  const easing = Math.exp(-tension*seconds);
+  for (const sprite of sprites.values()) {
+    for (const axis of ['x','y']) {
+      const target = axis === 'x' ? sprite.targetX : sprite.targetY;
+      const velocity = axis === 'x' ? 'vx' : 'vy';
+      const distance = sprite[axis] - target;
+      if (Math.abs(distance) < .15 && Math.abs(sprite[velocity]) < 1) continue;
+      const momentum = sprite[velocity] + tension*distance;
+      sprite[axis] = target + (distance+momentum*seconds)*easing;
+      sprite[velocity] = (sprite[velocity]-tension*momentum*seconds)*easing;
+      movingPeople = true;
+    }
+    positionSprite(sprite);
+  }
+  if (movingPeople) motionFrame = requestAnimationFrame(animatePeople);
+  else lastFrame = 0;
+}
 function drawPeople() {
-  const active = new Set();
-  const lanes = new Map();
+  const active = new Set(), lanes = new Map();
+  let needsAnimation = false;
   for (const customer of state.customers) {
     active.add(customer.id);
-    let sprite = sprites.get(customer.id);
-    const fresh = !sprite;
-    if (fresh) {
-      sprite = document.createElement('span');
-      sprite.className = 'walker';
-      const person = document.createElement('span');
-      person.className = 'person';
-      person.style.setProperty('--shirt',shirts[customer.id%shirts.length]);
-      sprite.append(person);
-      sprites.set(customer.id,sprite);
-    }
-    const offset = customer.pos >= size ? -12 : 0;
     const lane = customer.phase === 'waitWash' ? 'queue' : customer.nextPhase === 'gone' ? 'exit' : 'service';
     const key = customer.pos + ':' + lane;
     const overlap = lanes.get(key) || 0;
     lanes.set(key,overlap+1);
-    const x = lane === 'queue' ? 0 : lane === 'exit' ? 53 : -48;
-    const y = Math.min(overlap,3)*26 - (lane === 'service' ? 16 : 0);
-    sprite.children[0].style.transform = 'translate(' + x + '%,' + y + '%)';
-    sprite.style.transform = 'translate(' + ((customer.pos%width)*100) + '%,' +
-      (Math.floor(customer.pos/width)*100+offset) + '%)';
-    if (fresh) $('people').append(sprite);
+    const bias = (customer.id%5 - 2)*2;
+    const targetX = (customer.pos%width)*100 + bias + (lane === 'exit' ? 13 : lane === 'service' ? -12 : 4);
+    const targetY = Math.floor(customer.pos/width)*100 + (customer.pos >= size ? -12 : 0) +
+      Math.min(overlap,3)*9 + (lane === 'service' ? -6 : 0) + bias*.6;
+    let sprite = sprites.get(customer.id);
+    if (!sprite) {
+      const element = document.createElement('span');
+      element.className = 'walker';
+      const person = document.createElement('span');
+      person.className = 'person';
+      person.style.setProperty('--shirt',shirts[customer.id%shirts.length]);
+      element.append(person);
+      sprite = {element,x:targetX,y:targetY,vx:0,vy:0,targetX,targetY};
+      sprites.set(customer.id,sprite);
+      positionSprite(sprite);
+      $('people').append(element);
+    } else if (reducedMotion.matches) {
+      Object.assign(sprite,{x:targetX,y:targetY,vx:0,vy:0,targetX,targetY});
+      positionSprite(sprite);
+    } else if (targetX !== sprite.targetX || targetY !== sprite.targetY) {
+      sprite.targetX = targetX;
+      sprite.targetY = targetY;
+      needsAnimation = true;
+    }
   }
   for (const [id,sprite] of sprites) {
     if (!active.has(id)) {
-      sprite.remove();
+      sprite.element.remove();
       sprites.delete(id);
     }
   }
+  if (needsAnimation && !motionFrame) motionFrame = requestAnimationFrame(animatePeople);
 }
 function render() {
   const time = gameTime();
@@ -678,12 +751,13 @@ function render() {
   const lit = lightMap(time.light === 'night' ? null : time.light);
   tiles.forEach((tile,index) => {
     const item = state.equipment[index];
+    const lamp = state.lamps[index];
     const room = state.floor[index];
     const highlighted = preview.has(index) || index === moving || index === selected;
     const lighting = lit.get(index);
     const brightness = highlighted ? 1 : lighting?.strength ?? .23;
     const edgeTypes = room ? [0,1,2,3].map(side => edgeType(index,side)) : [];
-    const visual = [item,room,index === state.door,highlighted,brightness,lighting?.lamp,machineLevel(index),
+    const visual = [item,lamp,room,index === state.door,highlighted,brightness,lighting?.lamp,machineLevel(index),
       ...[0,1,2,3].map(side => Boolean(state.floor[edgeNeighbor(index,side)])),
       state.finishes[index],busy.has(index),...edgeTypes].join('/');
     if (tile.dataset.visual === visual) return;
@@ -698,13 +772,19 @@ function render() {
     const walls = edgeTypes.map((edge,side) => (edge || !state.floor[edgeNeighbor(index,side)]) &&
       !(index === state.door && side === 2));
     tile.style.borderWidth = walls.map(wall => wall ? '3px' : '0').join(' ');
-    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot'));
+    tile.setAttribute('aria-label', 'Row ' + (Math.floor(index/width)+1) + ', column ' + (index%width+1) + ', ' + (item ? items[item].label : index === state.door ? 'entrance' : room ? 'floor' : 'empty lot') + (lamp ? ', ceiling lamp' : ''));
     tile.replaceChildren();
     if (item) {
       const fixture = document.createElement('span');
       fixture.className = 'fixture ' + item + (busy.has(index) ? ' busy' : '');
       fixture.textContent = items[item].icon + (isMachine(index) && machineLevel(index) > 1 ? machineLevel(index) : '');
       tile.append(fixture);
+    }
+    if (lamp) {
+      const light = document.createElement('span');
+      light.className = 'ceiling-light';
+      light.dataset.ceiling = 'true';
+      tile.append(light);
     }
     edgeTypes.forEach((edge,side) => {
       if (edge !== 'window') return;
@@ -717,18 +797,18 @@ function render() {
   const actionPanel = $('equipmentActions');
   actionPanel.hidden = selected === null;
   if (selected !== null) {
-    const item = items[state.equipment[selected]];
-    const machine = isMachine(selected);
+    const item = selectedLamp ? items.lamp : items[state.equipment[selected]];
+    const machine = !selectedLamp && isMachine(selected);
     const level = machineLevel(selected);
     const upgrade = $('upgradeItem');
     upgrade.hidden = !machine;
-    upgrade.disabled = level >= 3 || machineInUse(selected) || (machine && state.cash < upgradeCost(selected));
+    upgrade.disabled = machine && (level >= 3 || machineInUse(selected) || state.cash < upgradeCost(selected));
     if (machine) upgrade.textContent = level < 3 ? 'Upgrade · ' + money(upgradeCost(selected)) : 'Max level';
     $('equipmentName').textContent = item.label + (machine ? ' · Lv ' + level : '');
-    $('sellItem').textContent = 'Sell · ' + money(resale(selected));
-    const blocked = saleBlocked(selected);
+    $('sellItem').textContent = 'Sell · ' + money(selectedLamp ? Math.floor(items.lamp.cost/2) : resale(selected));
+    const blocked = selectedLamp ? '' : saleBlocked(selected);
     $('sellItem').disabled = Boolean(blocked);
-    $('moveItem').disabled = machineInUse(selected);
+    $('moveItem').disabled = !selectedLamp && machineInUse(selected);
     $('equipmentHint').textContent = blocked;
   }
   const profit = operatingProfit();
@@ -759,7 +839,9 @@ for (let index=0; index<size; index++) {
   tile.dataset.index = index;
   tile.addEventListener('click', event => {
     if (panning || performance.now() < suppressClicksUntil) return;
-    if (state.equipment[index] && moving === null && !['wall','window','tile','wood'].includes(tool)) return inspect(index);
+    if (tool === 'select' && state.lamps[index] &&
+        (!state.equipment[index] || event.target?.closest('[data-ceiling]'))) return inspect(index,true);
+    if (state.equipment[index] && moving === null && !['wall','window','tile','wood','lamp'].includes(tool)) return inspect(index);
     if (tool === 'select') {
       selected = null;
       return render();
@@ -779,7 +861,7 @@ for (const [key,item] of Object.entries(items)) {
     setTool(key);
     moving = null;
     selected = null;
-    status(areaTool() ? 'Drag across the map to select several tiles.' : key === 'select' ? 'Tap equipment to move or sell it.' : 'Select a floor tile for ' + item.label.toLowerCase() + '.');
+    status(areaTool() ? 'Drag across the map to select several tiles.' : key === 'select' ? 'Tap equipment or a ceiling lamp to move or sell it.' : 'Select a floor tile for ' + item.label.toLowerCase() + '.');
     render();
   });
   toolButtons.set(key,button);
@@ -894,11 +976,11 @@ document.addEventListener('visibilitychange',() => {
 window.addEventListener('pointerup',endGesture);
 window.addEventListener('pointercancel',endGesture);
 $('moveItem').addEventListener('click', () => {
-  if (selected === null || machineInUse(selected)) return;
+  if (selected === null || (!selectedLamp && machineInUse(selected))) return;
   moving = selected;
   selected = null;
-  setTool('move');
-  status('Tap an empty floor tile to move the equipment.');
+  setTool(selectedLamp ? 'moveLamp' : 'move');
+  status(selectedLamp ? 'Tap a floor tile to move the ceiling lamp.' : 'Tap an empty floor tile to move the equipment.');
   render();
 });
 $('sellItem').addEventListener('click',sellSelected);
